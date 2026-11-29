@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:15432/flashtrade
+    username: dev
+    password: devpass
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
