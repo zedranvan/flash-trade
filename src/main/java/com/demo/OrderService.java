@@ -14,22 +14,42 @@ public class OrderService{
 	}
 	public Order getOrder(Long id)
 	{
-		return orderMapper.findById(id);
+		Order order = orderMapper.findById(id);
+		if(order == null)
+		{
+			throw new BizException(404,"訂單不存在");
+		}
+
+		return order;
 	}
 
 
 	@Transactional
-	public String placeOrder(Long productId,Integer quantity)
-	{
+	public String placeOrder(
+		Long productId,
+		Integer quantity,
+		String idempotenceyKey
+	)
+	{	
+		if(productId == null || quantity == null || quantity <=0)
+		{
+			throw new BizException(400,"商品ID不能爲空，且購買數量必須大於0");
+		}
+
+		if(idempotenceyKey == null || idempotenceyKey.isBlank())
+		{
+			throw new BizException(400, "缺少冪等鍵 idempotenceyKey");
+		}
+
 		int updated = orderMapper.deductStock(productId,quantity);
 
 		if(updated == 0)
 		{
-			return "庫存不足或商品不存在";
+			throw new BizException(409,"庫存不足或商品不存在");
 		}
-		int boom = 1/0; //模擬庫存剛剛扣完，程序來不及寫訂單，崩潰
+	
 		
-		orderMapper.insertOrder(productId,quantity);
+		orderMapper.insertOrder(productId,quantity,idempotenceyKey);
 		return "下單成功";
 	}
 
@@ -39,13 +59,13 @@ public class OrderService{
 		Order order = orderMapper.findById(id);
 		if(order == null)
 		{
-			return "訂單不存在";
+			throw new BizException(404, "訂單不存在") ;
 		}
 
 		int update =orderMapper.cancelOrder(id);
 		if(update == 0)
 		{
-			return "訂單已取消或狀態不允許取消";
+			throw new BizException(409,"訂單已取消或狀態不允許取消");
 		}
 
 		orderMapper.restoreStock(order.productId(),order.quantity());

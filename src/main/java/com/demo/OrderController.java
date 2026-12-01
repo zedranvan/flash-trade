@@ -17,20 +17,31 @@ public class OrderController
     }
 
     @PostMapping("/orders")
-    public String createOrder(@RequestBody Order order)
+    public ApiResponse<String> createOrder(@RequestBody Order order)
     {
-        return orderService.placeOrder(order.productId(), order.quantity());
+        return ApiResponse.ok(
+            orderService.placeOrder(
+            order.productId(),
+            order.quantity(),
+            order.idempotencyKey()
+        ));
     }
 
     @GetMapping("/orders/{id}")
-    public Order getOrder(@PathVariable Long id)
+    public ApiResponse<Order> getOrder(@PathVariable Long id)
     {
-        return orderService.getOrder(id);
+        return ApiResponse.ok(
+            orderService.getOrder(id)
+        );
     }
 
     @PostMapping("/orders/{id}/cancel")
-    public String cancelOrder(@PathVariable Long id)
+    public ApiResponse<String> cancelOrder(@PathVariable Long id)
     {
-        return orderService.cancelOrder(id);
+        return ApiResponse.ok(
+            orderService.cancelOrder(id)
+        );
     }
+
+
 }

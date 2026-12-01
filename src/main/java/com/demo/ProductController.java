@@ -18,11 +18,13 @@ public class ProductController
         this.productMapper = productMapper;
     }
 
+
     @GetMapping("/products/{id}")
     public Product getProduct(@PathVariable	Long id)
     {
         return productMapper.findById(id);
     }
+
 
     @PostMapping("/products")
     public String createProduct(@RequestBody Product product)
@@ -31,12 +33,20 @@ public class ProductController
         return "created";
     }
 
+
     @PutMapping("/products/{id}")
-    public String updateStock(@PathVariable Long id, @RequestBody Product product)
+    public String updateStock(
+        @PathVariable Long id, 
+        @RequestBody Product product
+    )
+    
     {
         int rows = productMapper.updateStock(id, product.stock());
+
         return rows > 0 ? "updated" : "not found";
     }
+
+
     @DeleteMapping("/products/{id}")
     public String deleProduct(@PathVariable Long id)
     {

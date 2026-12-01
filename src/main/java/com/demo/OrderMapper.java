@@ -13,11 +13,12 @@ public interface OrderMapper
     @Update("UPDATE products SET stock = stock -#{quantity} WHERE id = #{productId} AND stock >= #{quantity}")
     int deductStock(@Param("productId")                 Long productId,
                     @Param("quantity") Integer quantity);
-    @Insert("INSERT INTO orders (product_id,quantity) VALUES (#{productId},#{quantity})")
+    @Insert("INSERT INTO orders (product_id,quantity,idempotency_key) VALUES (#{productId},#{quantity},#{idempotency_key})")
     int insertOrder(@Param("productId")                 Long productId,
-                    @Param("quantity") Integer quantity);
+                    @Param("quantity") Integer quantity,
+                    @Param("idempotency_key")String idempotencyKey);
 
-    @Select("SELECT id,product_id,quantity,status,created_at FROM orders WHERE id =#{id}")
+    @Select("SELECT id,product_id,quantity,status,created_at,idempotency_key FROM orders WHERE id =#{id}")
     Order findById(Long id);
 
     @Update("UPDATE orders SET status = 'CANCELLED' WHERE id = #{id} AND status = 'CREATED'")
