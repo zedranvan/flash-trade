@@ -4,14 +4,28 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.Select;
+
 
 @Mapper
 public interface OrderMapper
 {
     @Update("UPDATE products SET stock = stock -#{quantity} WHERE id = #{productId} AND stock >= #{quantity}")
-    int deductStock(@Param("productId") 				Long productId,
+    int deductStock(@Param("productId")                 Long productId,
                     @Param("quantity") Integer quantity);
     @Insert("INSERT INTO orders (product_id,quantity) VALUES (#{productId},#{quantity})")
-    int insertOrder(@Param("productId") 				Long productId,
+    int insertOrder(@Param("productId")                 Long productId,
                     @Param("quantity") Integer quantity);
+
+    @Select("SELECT id,product_id,quantity,status,created_at FROM orders WHERE id =#{id}")
+    Order findById(Long id);
+
+    @Update("UPDATE orders SET status = 'CANCELLED' WHERE id = #{id} AND status = 'CREATED'")
+    int cancelOrder(Long id);
+
+    @Update("UPDATE products SET stock = stock + #{quantity} WHERE id = #{productId}")
+    int restoreStock(@Param("productId")                  Long productId,
+                     @Param("quantity") Integer quantity);
+
+
 }
