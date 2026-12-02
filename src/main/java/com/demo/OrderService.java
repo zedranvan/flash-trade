@@ -72,4 +72,20 @@ public class OrderService{
 		return "取消成功，庫存已歸還";
 	}
 
+	@Transactional
+	public String payOrder(Long id)
+	{
+		Order order = orderMapper.findById(id);
+		if(order == null)
+		{
+			throw new BizException(404,"訂單不存在");
+		}
+
+		int update = orderMapper.payOrder(id);
+		if(update == 0)
+		{
+			throw new BizException(409,"訂單狀態不允許支付");
+		}
+		return "支付成功";
+	}
 }

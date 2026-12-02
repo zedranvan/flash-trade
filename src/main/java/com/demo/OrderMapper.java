@@ -28,5 +28,6 @@ public interface OrderMapper
     int restoreStock(@Param("productId")                  Long productId,
                      @Param("quantity") Integer quantity);
 
-
+    @Update("UPDATE orders SET status = 'PAID' WHERE id =#{id} AND status = 'CREATED'")
+    int payOrder(Long id);
 }

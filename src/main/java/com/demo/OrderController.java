@@ -35,6 +35,12 @@ public class OrderController
         );
     }
 
+    @PostMapping("/orders/{id}/pay")
+    public ApiResponse<String> payOrder(@PathVariable Long id)
+    {
+        return ApiResponse.ok(orderService.payOrder(id));
+    }
+
     @PostMapping("/orders/{id}/cancel")
     public ApiResponse<String> cancelOrder(@PathVariable Long id)
     {
