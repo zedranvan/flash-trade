@@ -1,0 +1,103 @@
+ <!DOCTYPE html>
+    <html lang="zh-CN">
+    <head>
+      <meta charset="UTF-8" />
+      <title>Flash-Trade 实时点单演示</title>
+      <style>
+        body { font-family: system-ui, sans-serif; max-width: 640px;
+        margin: 40px auto; padding: 0 16px; color: #222; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px;
+        margin-bottom: 16px; }
+        button { padding: 8px 14px; margin: 4px 6px 4px 0; cursor: pointer;
+        }
+        input { padding: 6px; width: 90px; }
+        #log { background: #111; color: #0f0; padding: 12px; border-radius:
+        6px; font-family: monospace; min-height: 120px; white-space:
+        pre-wrap; }
+      </style>
+    </head>
+    <body>
+      <h2>☕ Flash-Trade 点单系统演示</h2>
+
+      <div class="card">
+        <h3>商品：<span id="pName">加载中...</span></h3>
+        <p>当前剩余库存：<strong id="pStock" style="font-size:
+        22px;">-</strong></p>
+        数量：<input id="qty" type="number" value="1" min="1" />
+        <button onclick="placeOrder()">立即下单</button>
+        <button onclick="testDuplicate()">连发两次（测幂等防重）</button>
+        <button onclick="restock()">一键补货到 10</button>
+      </div>
+
+      <div class="card">
+        <h3>订单状态操作</h3>
+        订单 ID：<input id="orderId" type="number" value="1" min="1" />
+        <button onclick="orderAction('pay')">模拟支付</button>
+        <button onclick="orderAction('cancel')">取消并退库存</button>
+      </div>
+
+      <div class="card">
+        <h3>实时接口日志</h3>
+        <div id="log">准备就绪...\n</div>
+      </div>
+
+      <script>
+        function log(msg) {
+          const box = document.getElementById('log');
+          box.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n`
+          + box.textContent;
+        }
+
+        async function loadProduct() {
+          const res = await fetch('/products/1');
+          const data = await res.json();
+          document.getElementById('pName').textContent = data.name;
+          document.getElementById('pStock').textContent = data.stock;
+        }
+
+        async function placeOrder(fixedKey) {
+          const qty = Number(document.getElementById('qty').value);
+          const key = fixedKey || ('web-' + Date.now() + '-' +
+          Math.random().toString(36).slice(2, 6));
+  	 const res = await fetch('/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId: 1, quantity: qty,
+            idempotencyKey: key })
+          });
+          const text = await res.text();
+          log(`POST /orders (key=${key}) => HTTP ${res.status} | ${text}`);
+          await loadProduct();
+        }
+
+        async function testDuplicate() {
+          const sameKey = 'dup-' + Date.now();
+          await placeOrder(sameKey);
+          await placeOrder(sameKey);
+        }
+
+        async function orderAction(action) {
+          const id = document.getElementById('orderId').value;
+          const res = await fetch(`/orders/${id}/${action}`, { method:
+          'POST' });
+          const text = await res.text();
+          log(`POST /orders/${id}/${action} => HTTP ${res.status} |
+          ${text}`);
+          await loadProduct();
+        }
+
+        async function restock() {
+          const res = await fetch('/products/1', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stock: 10 })
+          });
+          log(`PUT /products/1 (补货到10) => HTTP ${res.status} | ${await
+          res.text()}`);
+          await loadProduct();
+        }
+
+        loadProduct();
+      </script>
+    </body>
+    </html>
