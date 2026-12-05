@@ -1,4 +1,7 @@
-package com.demo;
+package com.demo.controller;
+
+import com.demo.mapper.ProductMapper;
+import com.demo.model.Product;
 
 
 import org.springframework.web.bind.annotation.GetMapping;

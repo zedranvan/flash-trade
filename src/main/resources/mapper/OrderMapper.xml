@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.OrderMapper">
+    <update id="deductStock">UPDATE products SET stock = stock - #{quantity} WHERE id = #{productId} AND stock &gt;= #{quantity}</update>
+    <insert id="insertOrder">INSERT INTO orders (product_id, quantity, idempotency_key) VALUES (#{productId}, #{quantity}, #{idempotency_key})</insert>
+    <select id="findById" resultType="com.demo.model.Order">SELECT id, product_id, quantity, status, created_at, idempotency_key FROM orders WHERE id = #{id}</select>
+    <update id="cancelOrder">UPDATE orders SET status = 'CANCELLED' WHERE id = #{id} AND status = 'CREATED'</update>
+    <update id="restoreStock">UPDATE products SET stock = stock + #{quantity} WHERE id = #{productId}</update>
+    <update id="payOrder">UPDATE orders SET status = 'PAID' WHERE id = #{id} AND status = 'CREATED'</update>
+    <select id="findExpiredOrderIds" resultType="java.lang.Long">SELECT id FROM orders WHERE status = 'CREATED' AND created_at &lt; NOW() - INTERVAL '1 minute' LIMIT 50</select>
+</mapper>

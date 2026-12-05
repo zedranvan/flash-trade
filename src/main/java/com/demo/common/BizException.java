@@ -1,4 +1,4 @@
-package com.demo;
+package com.demo.common;
 
 public class BizException extends RuntimeException
 {

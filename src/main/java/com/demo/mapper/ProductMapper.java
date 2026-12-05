@@ -1,4 +1,6 @@
-package com.demo;
+package com.demo.mapper;
+
+import com.demo.model.Product;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;

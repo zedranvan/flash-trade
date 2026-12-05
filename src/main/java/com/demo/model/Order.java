@@ -1,4 +1,4 @@
-package com.demo;
+package com.demo.model;
 import java.time.OffsetDateTime;
 
 public record Order(
