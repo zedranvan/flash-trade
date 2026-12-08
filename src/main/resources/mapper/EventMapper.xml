@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.EventMapper">
+
+  <select id="findAllEvents" resultType="com.demo.model.Event">
+    SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+    FROM events
+    ORDER BY event_time ASC, id ASC
+  </select>
+
+  <select id="findEventById" resultType="com.demo.model.Event">
+    SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+    FROM events
+    WHERE id = #{id}
+  </select>
+
+  <select id="findAllTiers" resultType="com.demo.model.TicketTier">
+    SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
+    FROM ticket_tiers
+    ORDER BY event_id ASC, price_cents ASC
+  </select>
+
+  <select id="findTiersByEventId" resultType="com.demo.model.TicketTier">
+    SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
+    FROM ticket_tiers
+    WHERE event_id = #{eventId}
+    ORDER BY price_cents ASC
+  </select>
+
+  <select id="findTierById" resultType="com.demo.model.TicketTier">
+    SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
+    FROM ticket_tiers
+    WHERE id = #{tierId}
+  </select>
+
+  <select id="upsertEvent" resultType="java.lang.Long">
+    INSERT INTO events (external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, updated_at)
+    VALUES (#{req.externalId}, #{req.title}, #{req.eventType}, #{req.performer}, #{req.venueName}, #{req.city}, #{req.eventTime}, #{req.sourceUrl}, #{req.accentColor}, NOW())
+    ON CONFLICT (external_id) DO UPDATE SET
+      title = EXCLUDED.title,
+      event_type = EXCLUDED.event_type,
+      performer = EXCLUDED.performer,
+      venue_name = EXCLUDED.venue_name,
+      city = EXCLUDED.city,
+      event_time = EXCLUDED.event_time,
+      source_url = EXCLUDED.source_url,
+      accent_color = EXCLUDED.accent_color,
+      updated_at = NOW()
+    RETURNING id
+  </select>
+
+  <insert id="upsertTier">
+    INSERT INTO ticket_tiers (event_id, tier_code, tier_name, price_cents, stock, limit_per_user)
+    VALUES (#{eventId}, #{tier.tierCode}, #{tier.tierName}, #{tier.priceCents}, #{tier.stock}, #{tier.limitPerUser})
+    ON CONFLICT (event_id, tier_code) DO UPDATE SET
+      tier_name = EXCLUDED.tier_name,
+      price_cents = EXCLUDED.price_cents,
+      limit_per_user = EXCLUDED.limit_per_user
+  </insert>
+
+</mapper>

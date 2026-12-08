@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.TicketMapper">
+
+  <insert id="insertTicket">
+    INSERT INTO tickets (order_id, user_id, tier_id, ticket_code, status)
+    VALUES (#{orderId}, #{userId}, #{tierId}, #{ticketCode}, 'UNUSED')
+  </insert>
+
+  <select id="findByOrderId" resultType="com.demo.model.Ticket">
+    SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
+    FROM tickets
+    WHERE order_id = #{orderId}
+    ORDER BY id ASC
+  </select>
+
+  <select id="findByUserId" resultType="com.demo.model.Ticket">
+    SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
+    FROM tickets
+    WHERE user_id = #{userId}
+    ORDER BY created_at DESC, id DESC
+    LIMIT 100
+  </select>
+
+  <select id="findByCode" resultType="com.demo.model.Ticket">
+    SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
+    FROM tickets
+    WHERE ticket_code = #{ticketCode}
+  </select>
+
+  <!-- 閘機核銷原子兜底：僅當狀態為 UNUSED 時才改為 USED，影響行數 == 1 才放行 -->
+  <update id="verifyTicket">
+    UPDATE tickets
+    SET status = 'USED', gate_id = #{gateId}, verified_at = NOW()
+    WHERE ticket_code = #{ticketCode} AND status = 'UNUSED'
+  </update>
+
+</mapper>

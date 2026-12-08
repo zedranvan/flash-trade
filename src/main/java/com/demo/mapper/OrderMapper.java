@@ -1,28 +1,49 @@
- package com.demo.mapper;
+package com.demo.mapper;
 
-    import com.demo.model.Order;
-    import java.util.List;
-    import org.apache.ibatis.annotations.Mapper;
-    import org.apache.ibatis.annotations.Param;
+import com.demo.model.Order;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
-    @Mapper
-    public interface OrderMapper {
+import java.util.List;
 
-        int deductStock(@Param("productId") Long productId,
-        @Param("quantity") Integer quantity);
+@Mapper
+public interface OrderMapper {
+    int deductStock(@Param("tierId") Long tierId, @Param("quantity") Integer quantity);
 
-        int insertOrder(@Param("productId") Long productId,
-                        @Param("quantity") Integer quantity,
-                        @Param("idempotency_key") String idempotencyKey);
+    int restoreStock(@Param("tierId") Long tierId, @Param("quantity") Integer quantity);
 
-        Order findById(Long id);
+    int acquireUserLimit(
+        @Param("userId") Long userId,
+        @Param("tierId") Long tierId,
+        @Param("quantity") Integer quantity
+    );
 
-        int cancelOrder(Long id);
+    int releaseUserLimit(
+        @Param("userId") Long userId,
+        @Param("tierId") Long tierId,
+        @Param("quantity") Integer quantity
+    );
 
-        int restoreStock(@Param("productId") Long productId,
-        @Param("quantity") Integer quantity);
+    Long insertOrder(
+        @Param("userId") Long userId,
+        @Param("tierId") Long tierId,
+        @Param("quantity") Integer quantity,
+        @Param("totalCents") Integer totalCents,
+        @Param("idempotencyKey") String idempotencyKey,
+        @Param("expireSeconds") int expireSeconds
+    );
 
-        int payOrder(Long id);
+    Order findById(@Param("id") Long id);
 
-        List<Long> findExpiredOrderIds();
-    }
+    Order findByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);
+
+    List<Order> findByUserId(@Param("userId") Long userId);
+
+    int markPaid(@Param("id") Long id, @Param("paymentNo") String paymentNo);
+
+    int markCancelled(@Param("id") Long id);
+
+    int markExpired(@Param("id") Long id);
+
+    List<Long> findExpiredOrderIds();
+}

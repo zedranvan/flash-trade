@@ -1,12 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
-"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.demo.mapper.OrderMapper">
-    <update id="deductStock">UPDATE products SET stock = stock - #{quantity} WHERE id = #{productId} AND stock &gt;= #{quantity}</update>
-    <insert id="insertOrder">INSERT INTO orders (product_id, quantity, idempotency_key) VALUES (#{productId}, #{quantity}, #{idempotency_key})</insert>
-    <select id="findById" resultType="com.demo.model.Order">SELECT id, product_id, quantity, status, created_at, idempotency_key FROM orders WHERE id = #{id}</select>
-    <update id="cancelOrder">UPDATE orders SET status = 'CANCELLED' WHERE id = #{id} AND status = 'CREATED'</update>
-    <update id="restoreStock">UPDATE products SET stock = stock + #{quantity} WHERE id = #{productId}</update>
-    <update id="payOrder">UPDATE orders SET status = 'PAID' WHERE id = #{id} AND status = 'CREATED'</update>
-    <select id="findExpiredOrderIds" resultType="java.lang.Long">SELECT id FROM orders WHERE status = 'CREATED' AND created_at &lt; NOW() - INTERVAL '1 minute' LIMIT 50</select>
+
+  <!-- 核心考點 1：條件原子更新防超賣 -->
+  <update id="deductStock">
+    UPDATE ticket_tiers
+    SET stock = stock - #{quantity}
+    WHERE id = #{tierId} AND stock &gt;= #{quantity}
+  </update>
+
+  <update id="restoreStock">
+    UPDATE ticket_tiers
+    SET stock = stock + #{quantity}
+    WHERE id = #{tierId}
+  </update>
+
+  <!-- 核心考點 2：獨立限購表 + 原子行鎖防併發繞過限購 -->
+  <insert id="acquireUserLimit">
+    INSERT INTO user_ticket_limits (user_id, tier_id, purchased_qty)
+    VALUES (#{userId}, #{tierId}, #{quantity})
+    ON CONFLICT (user_id, tier_id)
+    DO UPDATE SET purchased_qty = user_ticket_limits.purchased_qty + EXCLUDED.purchased_qty
+    WHERE user_ticket_limits.purchased_qty + EXCLUDED.purchased_qty &lt;= (
+      SELECT limit_per_user FROM ticket_tiers WHERE id = #{tierId}
+    )
+  </insert>
+
+  <update id="releaseUserLimit">
+    UPDATE user_ticket_limits
+    SET purchased_qty = GREATEST(0, purchased_qty - #{quantity})
+    WHERE user_id = #{userId} AND tier_id = #{tierId}
+  </update>
+
+  <!-- 核心考點 3：價格快照 + 過期死線 + 冪等鍵唯一約束 -->
+  <select id="insertOrder" resultType="java.lang.Long">
+    INSERT INTO orders (user_id, tier_id, quantity, total_cents, status, idempotency_key, expire_at)
+    VALUES (#{userId}, #{tierId}, #{quantity}, #{totalCents}, 'CREATED', #{idempotencyKey}, NOW() + make_interval(secs =&gt; #{expireSeconds}))
+    RETURNING id
+  </select>
+
+  <select id="findById" resultType="com.demo.model.Order">
+    SELECT id, user_id, tier_id, quantity, total_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    FROM orders
+    WHERE id = #{id}
+  </select>
+
+  <select id="findByIdempotencyKey" resultType="com.demo.model.Order">
+    SELECT id, user_id, tier_id, quantity, total_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    FROM orders
+    WHERE idempotency_key = #{idempotencyKey}
+  </select>
+
+  <select id="findByUserId" resultType="com.demo.model.Order">
+    SELECT id, user_id, tier_id, quantity, total_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    FROM orders
+    WHERE user_id = #{userId}
+    ORDER BY created_at DESC
+    LIMIT 50
+  </select>
+
+  <!-- 核心考點 4：狀態機原子條件更新（防止與超時關單併發衝突） -->
+  <update id="markPaid">
+    UPDATE orders
+    SET status = 'PAID', payment_no = #{paymentNo}, paid_at = NOW()
+    WHERE id = #{id} AND status = 'CREATED' AND expire_at &gt; NOW()
+  </update>
+
+  <update id="markCancelled">
+    UPDATE orders
+    SET status = 'CANCELLED'
+    WHERE id = #{id} AND status = 'CREATED'
+  </update>
+
+  <update id="markExpired">
+    UPDATE orders
+    SET status = 'EXPIRED'
+    WHERE id = #{id} AND status = 'CREATED' AND expire_at &lt;= NOW()
+  </update>
+
+  <!-- 核心考點 5：命中部分索引 idx_orders_expire_created -->
+  <select id="findExpiredOrderIds" resultType="java.lang.Long">
+    SELECT id
+    FROM orders
+    WHERE status = 'CREATED' AND expire_at &lt;= NOW()
+    ORDER BY expire_at ASC
+    LIMIT 50
+  </select>
+
 </mapper>

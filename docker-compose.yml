@@ -1,29 +1,45 @@
 services:
-    db:
-      image: postgres:16
-      ports:
-      	- "15432:5432"
-      environment:
-        POSTGRES_DB: flashtrade
-        POSTGRES_USER: dev
-        POSTGRES_PASSWORD: devpass
-      volumes:
-        - ./init.sql:/docker-entrypoint-initdb.d/init.sql
-  
-    app:
-      build: .
-      depends_on:
-        - db
-      environment:
-        DB_URL: jdbc:postgresql://db:5432/flashtrade
-        DB_USER: dev
-        DB_PASS: devpass
-  
-    nginx:
-      image: nginx:alpine
-      ports:
-        - "8081:80"
-      volumes:
-        - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      depends_on:
-        - app
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    ports:
+      - "15432:5432"
+    environment:
+      POSTGRES_DB: flashtrade
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: devpass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "16379:6379"
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/flashtrade
+      DB_USER: dev
+      DB_PASS: devpass
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+
+volumes:
+  pgdata:

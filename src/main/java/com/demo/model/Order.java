@@ -1,14 +1,17 @@
 package com.demo.model;
+
 import java.time.OffsetDateTime;
 
 public record Order(
     Long id,
-    Long productId,
+    Long userId,
+    Long tierId,
     Integer quantity,
+    Integer totalCents,
     String status,
+    String idempotencyKey,
+    String paymentNo,
     OffsetDateTime createdAt,
-    String idempotencyKey
-)
-{
-
-}
+    OffsetDateTime expireAt,
+    OffsetDateTime paidAt
+) {}
