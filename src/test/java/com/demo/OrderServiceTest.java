@@ -1,9 +1,14 @@
 package com.demo;
 
 import com.demo.common.BizException;
+import com.demo.model.AuthResponse;
+import com.demo.model.EventWithTiers;
 import com.demo.model.Order;
 import com.demo.model.Ticket;
+import com.demo.model.UpdateTierRequest;
+import com.demo.service.AuthService;
 import com.demo.service.CheckInService;
+import com.demo.service.EventService;
 import com.demo.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +32,12 @@ class OrderServiceTest {
 
     @Autowired
     private CheckInService checkInService;
+
+    @Autowired
+    private AuthService authService;
+
+    @Autowired
+    private EventService eventService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -250,6 +261,29 @@ class OrderServiceTest {
         Ticket after = checkInService.listByOrder(order.id()).get(0);
         assertEquals("USED", after.status());
         assertNotNull(after.verifiedAt());
+    }
+
+    @Test
+    void shouldRegisterLoginParseJwtAndSearchEvents() {
+        String uname = "user_" + UUID.randomUUID().toString().substring(0, 6);
+        AuthResponse reg = authService.register(uname, "secret123", "測試觀眾");
+        assertNotNull(reg.token());
+        assertEquals("USER", reg.role());
+
+        AuthResponse login = authService.login(uname, "secret123");
+        var parsed = authService.parseToken(login.token());
+        assertEquals(reg.userId(), parsed.userId());
+        assertEquals("USER", parsed.role());
+
+        assertThrows(BizException.class, () -> authService.login(uname, "wrongpass"));
+
+        List<EventWithTiers> found = eventService.listEvents("Test", "New York, NY");
+        assertEquals(1, found.size());
+        assertTrue(eventService.listEvents("NonExistKeyword", "").isEmpty());
+
+        var updatedTier = eventService.updateTier(testTierId, new UpdateTierRequest(99, 3, null));
+        assertEquals(99, updatedTier.stock());
+        assertEquals(3, updatedTier.limitPerUser());
     }
 
     private Integer getStock(Long tierId) {

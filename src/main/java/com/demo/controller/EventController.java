@@ -1,8 +1,11 @@
 package com.demo.controller;
 
 import com.demo.common.ApiResponse;
+import com.demo.model.DashboardStats;
 import com.demo.model.EventSyncRequest;
 import com.demo.model.EventWithTiers;
+import com.demo.model.TicketTier;
+import com.demo.model.UpdateTierRequest;
 import com.demo.service.EventService;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,13 +26,36 @@ public class EventController {
     }
 
     @GetMapping("/api/events")
-    public ApiResponse<List<EventWithTiers>> listEvents() {
-        return ApiResponse.ok(eventService.listEvents());
+    public ApiResponse<List<EventWithTiers>> listEvents(
+        @RequestParam(required = false) String keyword,
+        @RequestParam(required = false) String city
+    ) {
+        return ApiResponse.ok(eventService.listEvents(keyword, city));
+    }
+
+    @GetMapping("/api/events/cities")
+    public ApiResponse<List<String>> listCities() {
+        return ApiResponse.ok(eventService.listCities());
     }
 
     @GetMapping("/api/events/{id}")
     public ApiResponse<EventWithTiers> getEvent(@PathVariable Long id) {
         return ApiResponse.ok(eventService.getEventDetail(id));
+    }
+
+    @PostMapping("/api/admin/events")
+    public ApiResponse<EventWithTiers> createEvent(@RequestBody EventSyncRequest req) {
+        return ApiResponse.ok(eventService.createEvent(req));
+    }
+
+    @PatchMapping("/api/admin/tiers/{id}")
+    public ApiResponse<TicketTier> updateTier(@PathVariable Long id, @RequestBody UpdateTierRequest req) {
+        return ApiResponse.ok(eventService.updateTier(id, req));
+    }
+
+    @GetMapping("/api/admin/stats")
+    public ApiResponse<DashboardStats> getStats() {
+        return ApiResponse.ok(eventService.getDashboardStats());
     }
 
     @PostMapping("/api/admin/events/sync")

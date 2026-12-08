@@ -8,7 +8,11 @@ spring:
     password: ${DB_PASS:devpass}
   sql:
     init:
-      mode: always
+      mode: never
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -24,3 +28,6 @@ mybatis:
 app:
   order:
     expire-seconds: ${ORDER_EXPIRE_SECONDS:120}
+  auth:
+    secret: ${AUTH_SECRET:flash-trade-dev-secret-change-in-prod-2026}
+    token-ttl-seconds: ${AUTH_TOKEN_TTL_SECONDS:86400}

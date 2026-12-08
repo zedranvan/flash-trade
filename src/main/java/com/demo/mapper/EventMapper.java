@@ -1,5 +1,6 @@
 package com.demo.mapper;
 
+import com.demo.model.DashboardStats;
 import com.demo.model.Event;
 import com.demo.model.EventSyncRequest;
 import com.demo.model.TicketTier;
@@ -12,6 +13,10 @@ import java.util.List;
 public interface EventMapper {
     List<Event> findAllEvents();
 
+    List<Event> searchEvents(@Param("keyword") String keyword, @Param("city") String city);
+
+    List<String> findDistinctCities();
+
     Event findEventById(@Param("id") Long id);
 
     List<TicketTier> findAllTiers();
@@ -23,4 +28,13 @@ public interface EventMapper {
     Long upsertEvent(@Param("req") EventSyncRequest req);
 
     void upsertTier(@Param("eventId") Long eventId, @Param("tier") EventSyncRequest.TierSyncItem tier);
+
+    int updateTier(
+        @Param("tierId") Long tierId,
+        @Param("stock") Integer stock,
+        @Param("limitPerUser") Integer limitPerUser,
+        @Param("priceCents") Integer priceCents
+    );
+
+    DashboardStats getDashboardStats();
 }
