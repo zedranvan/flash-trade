@@ -4,5 +4,6 @@ public record PlaceOrderRequest(
     Long userId,
     Long tierId,
     Integer quantity,
-    String idempotencyKey
+    String idempotencyKey,
+    String promoCode
 ) {}

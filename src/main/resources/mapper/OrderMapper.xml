@@ -33,27 +33,27 @@
     WHERE user_id = #{userId} AND tier_id = #{tierId}
   </update>
 
-  <!-- 核心考點 3：價格快照 + 過期死線 + 冪等鍵唯一約束 -->
+  <!-- 核心考點 3：價格快照 + 優惠折讓 + 過期死線 + 冪等鍵唯一約束 -->
   <select id="insertOrder" resultType="java.lang.Long">
-    INSERT INTO orders (user_id, tier_id, quantity, total_cents, status, idempotency_key, expire_at)
-    VALUES (#{userId}, #{tierId}, #{quantity}, #{totalCents}, 'CREATED', #{idempotencyKey}, NOW() + make_interval(secs =&gt; #{expireSeconds}))
+    INSERT INTO orders (user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, expire_at)
+    VALUES (#{userId}, #{tierId}, #{quantity}, #{totalCents}, #{promoCodeId}, #{discountCents}, 'CREATED', #{idempotencyKey}, NOW() + make_interval(secs =&gt; #{expireSeconds}))
     RETURNING id
   </select>
 
   <select id="findById" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
     FROM orders
     WHERE id = #{id}
   </select>
 
   <select id="findByIdempotencyKey" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
     FROM orders
     WHERE idempotency_key = #{idempotencyKey}
   </select>
 
   <select id="findByUserId" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
     FROM orders
     WHERE user_id = #{userId}
     ORDER BY created_at DESC

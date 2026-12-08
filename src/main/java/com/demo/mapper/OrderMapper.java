@@ -29,6 +29,8 @@ public interface OrderMapper {
         @Param("tierId") Long tierId,
         @Param("quantity") Integer quantity,
         @Param("totalCents") Integer totalCents,
+        @Param("promoCodeId") Long promoCodeId,
+        @Param("discountCents") Integer discountCents,
         @Param("idempotencyKey") String idempotencyKey,
         @Param("expireSeconds") int expireSeconds
     );

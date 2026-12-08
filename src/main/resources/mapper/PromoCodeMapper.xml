@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.PromoCodeMapper">
+
+  <select id="findAll" resultType="com.demo.model.PromoCode">
+    SELECT id, code, discount_type, discount_value, max_uses, used_count, expire_at, active
+    FROM promo_codes
+    ORDER BY id DESC
+  </select>
+
+  <select id="findByCode" resultType="com.demo.model.PromoCode">
+    SELECT id, code, discount_type, discount_value, max_uses, used_count, expire_at, active
+    FROM promo_codes
+    WHERE code = #{code}
+  </select>
+
+  <select id="insertPromo" resultType="java.lang.Long">
+    INSERT INTO promo_codes (code, discount_type, discount_value, max_uses, expire_at)
+    VALUES (#{code}, #{discountType}, #{discountValue}, #{maxUses}, #{expireAt})
+    RETURNING id
+  </select>
+
+  <!-- 原子扣減優惠碼名額：單條行鎖防止併發超發 -->
+  <update id="incrementUsedCount">
+    UPDATE promo_codes
+    SET used_count = used_count + 1
+    WHERE id = #{id} AND active = TRUE AND expire_at &gt; NOW() AND used_count &lt; max_uses
+  </update>
+
+  <update id="decrementUsedCount">
+    UPDATE promo_codes
+    SET used_count = GREATEST(0, used_count - 1)
+    WHERE id = #{id}
+  </update>
+
+  <insert id="insertUsage">
+    INSERT INTO promo_code_usages (promo_code_id, user_id, order_id)
+    VALUES (#{promoCodeId}, #{userId}, #{orderId})
+  </insert>
+
+  <delete id="deleteUsageByOrderId">
+    DELETE FROM promo_code_usages WHERE order_id = #{orderId}
+  </delete>
+
+</mapper>
