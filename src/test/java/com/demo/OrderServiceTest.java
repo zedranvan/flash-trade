@@ -1,53 +1,258 @@
-  package com.demo;
-    
-    import com.demo.common.BizException;
-    import com.demo.mapper.ProductMapper;
-    import com.demo.service.OrderService;
-    import java.util.UUID;
-    import org.junit.jupiter.api.Test;
-    import org.springframework.beans.factory.annotation.Autowired;
-    import org.springframework.boot.test.context.SpringBootTest;
-    import org.springframework.dao.DuplicateKeyException;
-    
-    import static org.junit.jupiter.api.Assertions.assertEquals;
-    import static org.junit.jupiter.api.Assertions.assertThrows;
-    
-    @SpringBootTest
-    class OrderServiceTest {
-    
-        @Autowired
-        private OrderService orderService;
-    
-        @Autowired
-        private ProductMapper productMapper;
-    
-        @Test
-        void shouldDeductStockWhenPlaceOrder() {
-            productMapper.updateStock(1L, 10);
-            String key = "test-" + UUID.randomUUID();
-    
-            orderService.placeOrder(1L, 2, key);
-    
-            assertEquals(8, productMapper.findById(1L).stock());
-        }
-    
-        @Test
-        void shouldRejectDuplicateOrderAndRollbackStock() {
-            productMapper.updateStock(1L, 10);
-            String sameKey = "dup-" + UUID.randomUUID();
-    
-            orderService.placeOrder(1L, 2, sameKey);
-    
-            // 第二次用相同 key 下单，必须抛DuplicateKeyException，且库存保持 8 不被多扣
-            assertThrows(DuplicateKeyException.class,
-                    () -> orderService.placeOrder(1L, 2, sameKey));
-            assertEquals(8, productMapper.findById(1L).stock());
-        }
-    
-        @Test
-        void shouldRejectNegativeQuantity() {
-            BizException ex = assertThrows(BizException.class,
-                    () -> orderService.placeOrder(1L, -5, "neg-1"));
-            assertEquals(400, ex.getCode());
-        }
+package com.demo;
+
+import com.demo.common.BizException;
+import com.demo.model.Order;
+import com.demo.model.Ticket;
+import com.demo.service.CheckInService;
+import com.demo.service.OrderService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+class OrderServiceTest {
+
+    @Autowired
+    private OrderService orderService;
+
+    @Autowired
+    private CheckInService checkInService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Long testTierId;
+
+    @BeforeEach
+    void resetData() {
+        jdbcTemplate.execute("DELETE FROM tickets");
+        jdbcTemplate.execute("DELETE FROM orders");
+        jdbcTemplate.execute("DELETE FROM user_ticket_limits");
+        jdbcTemplate.execute("DELETE FROM ticket_tiers");
+        jdbcTemplate.execute("DELETE FROM events");
+
+        Long eventId = jdbcTemplate.queryForObject(
+            """
+            INSERT INTO events (external_id, title, event_type, performer, venue_name, city, event_time)
+            VALUES ('sg_test_1', 'Test Concert', 'concert', 'Test Band', 'Test Arena', 'New York, NY', NOW() + INTERVAL '7 days')
+            RETURNING id
+            """,
+            Long.class
+        );
+
+        testTierId = jdbcTemplate.queryForObject(
+            """
+            INSERT INTO ticket_tiers (event_id, tier_code, tier_name, price_cents, stock, limit_per_user)
+            VALUES (?, 'GA', 'General Admission', 6800, 10, 2)
+            RETURNING id
+            """,
+            Long.class,
+            eventId
+        );
     }
+
+    @Test
+    void shouldDeductStockEnforceLimitAndRestoreOnCancel() {
+        Order o1 = orderService.placeOrder(1001L, testTierId, 2, "idem-" + UUID.randomUUID());
+        assertEquals("CREATED", o1.status());
+        assertEquals(13600, o1.totalCents());
+        assertEquals(8, getStock(testTierId));
+
+        // 同一用戶已達限購 2 張，再買 1 張應被拒絕
+        assertThrows(BizException.class, () ->
+            orderService.placeOrder(1001L, testTierId, 1, "idem-" + UUID.randomUUID())
+        );
+
+        // 取消後庫存與限購配額同步回補
+        Order cancelled = orderService.cancelOrder(o1.id());
+        assertEquals("CANCELLED", cancelled.status());
+        assertEquals(10, getStock(testTierId));
+
+        // 回補後可以重新購買
+        Order o2 = orderService.placeOrder(1001L, testTierId, 1, "idem-" + UUID.randomUUID());
+        assertEquals("CREATED", o2.status());
+        assertEquals(9, getStock(testTierId));
+    }
+
+    @Test
+    void shouldRejectDuplicateIdempotencyKey() {
+        String key = "idem-dup-" + UUID.randomUUID();
+        orderService.placeOrder(1001L, testTierId, 1, key);
+
+        assertThrows(BizException.class, () ->
+            orderService.placeOrder(1001L, testTierId, 1, key)
+        );
+        // 確認只扣了一次庫存
+        assertEquals(9, getStock(testTierId));
+    }
+
+    @Test
+    void shouldHandleIdempotentPaymentCallback() {
+        Order o = orderService.placeOrder(1001L, testTierId, 1, "idem-" + UUID.randomUUID());
+        String payNo = "pay-" + UUID.randomUUID();
+
+        Order paid1 = orderService.payOrder(o.id(), payNo);
+        assertEquals("PAID", paid1.status());
+
+        // 模擬第三方支付重複回調同一 paymentNo，應冪等成功
+        Order paid2 = orderService.payOrder(o.id(), payNo);
+        assertEquals("PAID", paid2.status());
+        assertEquals(payNo, paid2.paymentNo());
+
+        // 已支付訂單不可再取消
+        assertThrows(BizException.class, () -> orderService.cancelOrder(o.id()));
+    }
+
+    @Test
+    void shouldExpireOrderOnceAndRestoreStock() {
+        Order o = orderService.placeOrder(1001L, testTierId, 2, "idem-" + UUID.randomUUID());
+        assertEquals(8, getStock(testTierId));
+
+        // 模擬訂單已超過過期時間
+        jdbcTemplate.update("UPDATE orders SET expire_at = NOW() - INTERVAL '5 seconds' WHERE id = ?", o.id());
+
+        assertTrue(orderService.expireOrder(o.id()));
+        assertEquals(10, getStock(testTierId));
+
+        // 重複執行超時關單不得重複回補庫存
+        assertFalse(orderService.expireOrder(o.id()));
+        assertEquals(10, getStock(testTierId));
+    }
+
+    @Test
+    void shouldPreventOversellUnderConcurrency() throws Exception {
+        // 把庫存設為 5 張，開 20 個併發用戶同時搶
+        jdbcTemplate.update("UPDATE ticket_tiers SET stock = 5 WHERE id = ?", testTierId);
+
+        int threads = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger success = new AtomicInteger();
+
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            final long userId = 2000L + i;
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    orderService.placeOrder(userId, testTierId, 1, "conc-stock-" + userId);
+                    success.incrementAndGet();
+                } catch (Exception ignored) {
+                }
+            }));
+        }
+
+        ready.await();
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        assertEquals(5, success.get(), "只應成功 5 筆，絕不能超賣");
+        assertEquals(0, getStock(testTierId), "最終庫存應精準為 0");
+    }
+
+    @Test
+    void shouldPreventLimitBypassUnderConcurrency() throws Exception {
+        // 單一用戶開 10 個併發請求同時買 1 張，每人限購 2 張
+        int threads = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger success = new AtomicInteger();
+
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            final int idx = i;
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    orderService.placeOrder(9999L, testTierId, 1, "conc-limit-" + idx);
+                    success.incrementAndGet();
+                } catch (Exception ignored) {
+                }
+            }));
+        }
+
+        ready.await();
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        assertEquals(2, success.get(), "同用戶併發搶購也只應成功 2 筆");
+        assertEquals(8, getStock(testTierId));
+        Integer purchased = jdbcTemplate.queryForObject(
+            "SELECT purchased_qty FROM user_ticket_limits WHERE user_id = 9999 AND tier_id = ?",
+            Integer.class,
+            testTierId
+        );
+        assertEquals(2, purchased);
+    }
+
+    @Test
+    void shouldIssueTicketsOnPayAndPreventDuplicateCheckInUnderConcurrency() throws Exception {
+        Order order = orderService.placeOrder(1001L, testTierId, 2, "idem-" + UUID.randomUUID());
+        String payNo = "pay-" + UUID.randomUUID();
+        orderService.payOrder(order.id(), payNo);
+        // 重複支付回調不得重複出票
+        orderService.payOrder(order.id(), payNo);
+
+        List<Ticket> tickets = checkInService.listByOrder(order.id());
+        assertEquals(2, tickets.size(), "購買 2 張應精準出票 2 張");
+        assertEquals("UNUSED", tickets.get(0).status());
+
+        // 20 個併發執行緒同時刷同一張核銷碼，只允許放行 1 次
+        String targetCode = tickets.get(0).ticketCode();
+        int threads = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger passed = new AtomicInteger();
+
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            final int gateIdx = i;
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    checkInService.verify(targetCode, "GATE-" + gateIdx);
+                    passed.incrementAndGet();
+                } catch (Exception ignored) {
+                }
+            }));
+        }
+
+        ready.await();
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        assertEquals(1, passed.get(), "同一張電子票併發連刷只應放行 1 次");
+        Ticket after = checkInService.listByOrder(order.id()).get(0);
+        assertEquals("USED", after.status());
+        assertNotNull(after.verifiedAt());
+    }
+
+    private Integer getStock(Long tierId) {
+        return jdbcTemplate.queryForObject("SELECT stock FROM ticket_tiers WHERE id = ?", Integer.class, tierId);
+    }
+}

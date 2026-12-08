@@ -1,103 +1,348 @@
- <!DOCTYPE html>
-    <html lang="zh-CN">
-    <head>
-      <meta charset="UTF-8" />
-      <title>Flash-Trade 实时点单演示</title>
-      <style>
-        body { font-family: system-ui, sans-serif; max-width: 640px;
-        margin: 40px auto; padding: 0 16px; color: #222; }
-        .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px;
-        margin-bottom: 16px; }
-        button { padding: 8px 14px; margin: 4px 6px 4px 0; cursor: pointer;
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flash-Trade | 真實演出票務系統</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --ink: #1a202c;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #1e3a5f;
+      --danger: #dc2626;
+      --ok: #15803d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    .user-bar { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    select, input, button {
+      font-family: inherit;
+      font-size: 14px;
+      border-radius: 6px;
+    }
+    select, input {
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      background: #fff;
+    }
+    button {
+      border: none;
+      padding: 7px 14px;
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 500;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #e2e8f0; color: var(--ink); }
+    button.danger { background: var(--danger); }
+    button.ok { background: var(--ok); }
+    main {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 20px 48px;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    .section-title { margin: 0 0 12px; font-size: 16px; color: var(--muted); }
+    .event-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .event-accent { height: 6px; }
+    .event-body { padding: 16px 18px; }
+    .event-title { margin: 0 0 4px; font-size: 17px; }
+    .event-meta { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+    .tier-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .tier-info strong { font-size: 14px; }
+    .tier-sub { font-size: 12px; color: var(--muted); }
+    .tier-actions { display: flex; align-items: center; gap: 8px; }
+    .order-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.CREATED { background: #fef3c7; color: #92400e; }
+    .badge.PAID { background: #dcfce7; color: #166534; }
+    .badge.CANCELLED, .badge.EXPIRED { background: #f1f5f9; color: #475569; }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #111827;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none;
+      max-width: 360px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    }
+    .toast.error { background: var(--danger); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Flash-Trade 票務交易演示（SeatGeek 真實數據）</h1>
+    <div class="user-bar">
+      <label for="userSelect">模擬用戶：</label>
+      <select id="userSelect">
+        <option value="1001">User #1001</option>
+        <option value="1002">User #1002</option>
+        <option value="1003">User #1003</option>
+      </select>
+      <button class="secondary" onclick="refreshAll()">重新整理</button>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2 class="section-title">演出場次與票檔庫存（Redis Cache-Aside）</h2>
+      <div id="eventsContainer">載入中...</div>
+    </section>
+
+    <aside>
+      <h2 class="section-title">我的訂單（2 分鐘超時自動回補庫存）</h2>
+      <div id="ordersContainer">載入中...</div>
+      <h2 class="section-title" style="margin-top:24px">我的電子票（現場閘機防重核銷）</h2>
+      <div id="ticketsContainer">載入中...</div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const eventsEl = document.getElementById('eventsContainer');
+    const ordersEl = document.getElementById('ordersContainer');
+    const ticketsEl = document.getElementById('ticketsContainer');
+    const userSelect = document.getElementById('userSelect');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+
+    function showToast(msg, isError = false) {
+      toastEl.textContent = msg;
+      toastEl.className = isError ? 'toast error' : 'toast';
+      toastEl.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 3200);
+    }
+
+    function fmtPrice(cents) {
+      return '$' + (cents / 100).toFixed(2);
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      return new Date(iso).toLocaleString();
+    }
+
+    function genKey(prefix) {
+      return prefix + '_' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 16) : Math.random().toString(36).slice(2));
+    }
+
+    async function loadEvents() {
+      const res = await fetch('/api/events');
+      const json = await res.json();
+      const list = json.data || [];
+      if (!list.length) {
+        eventsEl.innerHTML = '<p>尚無演出資料，請執行 Python 同步腳本。</p>';
+        return;
+      }
+      eventsEl.innerHTML = list.map(({ event, tiers }) => `
+        <div class="event-card">
+          <div class="event-accent" style="background:${event.accentColor || '#1e3a5f'}"></div>
+          <div class="event-body">
+            <h3 class="event-title">${event.title}</h3>
+            <div class="event-meta">
+              ${event.performer} · ${event.venueName}（${event.city}）· ${fmtTime(event.eventTime)}
+            </div>
+            ${tiers.map(t => `
+              <div class="tier-row">
+                <div class="tier-info">
+                  <strong>${t.tierName}（${t.tierCode}）— ${fmtPrice(t.priceCents)}</strong>
+                  <div class="tier-sub">剩餘庫存：<b>${t.stock}</b> ｜ 每人限購：${t.limitPerUser} 張</div>
+                </div>
+                <div class="tier-actions">
+                  <input type="number" id="qty-${t.id}" value="1" min="1" max="${t.limitPerUser}" style="width:60px" />
+                  <button ${t.stock <= 0 ? 'disabled' : ''} onclick="buyTicket(${t.id}, this)">
+                    ${t.stock <= 0 ? '已售罄' : '立即搶票'}
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadOrders() {
+      const userId = Number(userSelect.value);
+      const res = await fetch('/api/orders?userId=' + userId);
+      const json = await res.json();
+      const list = json.data || [];
+      if (!list.length) {
+        ordersEl.innerHTML = '<p style="color:#64748b;font-size:13px">此用戶暫無訂單</p>';
+        return;
+      }
+      ordersEl.innerHTML = list.map(o => `
+        <div class="order-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <strong>訂單 #${o.id}</strong>
+            <span class="badge ${o.status}">${o.status}</span>
+          </div>
+          <div>票檔 #${o.tierId} × ${o.quantity} 張 ｜ 合計 <b>${fmtPrice(o.totalCents)}</b></div>
+          <div style="color:#64748b;font-size:12px;margin:4px 0">
+            截止時間：${fmtTime(o.expireAt)}
+          </div>
+          ${o.status === 'CREATED' ? `
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button class="ok" onclick="payOrder(${o.id}, this)">模擬支付</button>
+              <button class="danger" onclick="cancelOrder(${o.id}, this)">取消釋放</button>
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+    }
+
+    async function buyTicket(tierId, btn) {
+      btn.disabled = true; // 前端防手抖
+      const qty = Number(document.getElementById('qty-' + tierId).value || 1);
+      const userId = Number(userSelect.value);
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId,
+            tierId,
+            quantity: qty,
+            idempotencyKey: genKey('idem')
+          })
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          showToast(json.message || '下單失敗', true);
+        } else {
+          showToast('下單成功！訂單 #' + json.data.id + '，請於 2 分鐘內支付');
         }
-        input { padding: 6px; width: 90px; }
-        #log { background: #111; color: #0f0; padding: 12px; border-radius:
-        6px; font-family: monospace; min-height: 120px; white-space:
-        pre-wrap; }
-      </style>
-    </head>
-    <body>
-      <h2>☕ Flash-Trade 点单系统演示</h2>
+      } catch (e) {
+        showToast('網路異常', true);
+      } finally {
+        await refreshAll();
+      }
+    }
 
-      <div class="card">
-        <h3>商品：<span id="pName">加载中...</span></h3>
-        <p>当前剩余库存：<strong id="pStock" style="font-size:
-        22px;">-</strong></p>
-        数量：<input id="qty" type="number" value="1" min="1" />
-        <button onclick="placeOrder()">立即下单</button>
-        <button onclick="testDuplicate()">连发两次（测幂等防重）</button>
-        <button onclick="restock()">一键补货到 10</button>
-      </div>
+    async function payOrder(orderId, btn) {
+      btn.disabled = true;
+      const res = await fetch(`/api/orders/${orderId}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentNo: genKey('pay') })
+      });
+      const json = await res.json();
+      showToast(res.ok ? '支付成功！' : (json.message || '支付失敗'), !res.ok);
+      await refreshAll();
+    }
 
-      <div class="card">
-        <h3>订单状态操作</h3>
-        订单 ID：<input id="orderId" type="number" value="1" min="1" />
-        <button onclick="orderAction('pay')">模拟支付</button>
-        <button onclick="orderAction('cancel')">取消并退库存</button>
-      </div>
+    async function cancelOrder(orderId, btn) {
+      btn.disabled = true;
+      const res = await fetch(`/api/orders/${orderId}/cancel`, { method: 'POST' });
+      const json = await res.json();
+      showToast(res.ok ? '已取消訂單並回補庫存與限購配額' : (json.message || '取消失敗'), !res.ok);
+      await refreshAll();
+    }
 
-      <div class="card">
-        <h3>实时接口日志</h3>
-        <div id="log">准备就绪...\n</div>
-      </div>
+    async function loadTickets() {
+      const userId = Number(userSelect.value);
+      const res = await fetch('/api/tickets?userId=' + userId);
+      const json = await res.json();
+      const list = json.data || [];
+      if (!list.length) {
+        ticketsEl.innerHTML = '<p style="color:#64748b;font-size:13px">支付完成後會自動出票</p>';
+        return;
+      }
+      ticketsEl.innerHTML = list.map(t => `
+        <div class="order-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <code style="font-weight:700;font-size:14px">${t.ticketCode}</code>
+            <span class="badge ${t.status === 'USED' ? 'PAID' : 'CREATED'}">${t.status}</span>
+          </div>
+          <div style="color:#64748b;font-size:12px">
+            訂單 #${t.orderId} ｜ 票檔 #${t.tierId} ${t.gateId ? '｜ ' + t.gateId : ''}
+          </div>
+          <div style="margin-top:8px">
+            <button class="${t.status === 'USED' ? 'secondary' : 'ok'}" onclick="verifyTicket('${t.ticketCode}', this)">
+              ${t.status === 'USED' ? '測試重複刷碼' : '模擬閘機刷碼'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
 
-      <script>
-        function log(msg) {
-          const box = document.getElementById('log');
-          box.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n`
-          + box.textContent;
-        }
+    async function verifyTicket(ticketCode, btn) {
+      btn.disabled = true;
+      const res = await fetch('/api/checkin/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketCode, gateId: 'GATE-01' })
+      });
+      const json = await res.json();
+      showToast(res.ok ? `閘機開閘放行！（${ticketCode}）` : (json.message || '核銷失敗'), !res.ok);
+      await loadTickets();
+    }
 
-        async function loadProduct() {
-          const res = await fetch('/products/1');
-          const data = await res.json();
-          document.getElementById('pName').textContent = data.name;
-          document.getElementById('pStock').textContent = data.stock;
-        }
+    async function refreshAll() {
+      await Promise.all([loadEvents(), loadOrders(), loadTickets()]);
+    }
 
-        async function placeOrder(fixedKey) {
-          const qty = Number(document.getElementById('qty').value);
-          const key = fixedKey || ('web-' + Date.now() + '-' +
-          Math.random().toString(36).slice(2, 6));
-  	 const res = await fetch('/orders', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ productId: 1, quantity: qty,
-            idempotencyKey: key })
-          });
-          const text = await res.text();
-          log(`POST /orders (key=${key}) => HTTP ${res.status} | ${text}`);
-          await loadProduct();
-        }
-
-        async function testDuplicate() {
-          const sameKey = 'dup-' + Date.now();
-          await placeOrder(sameKey);
-          await placeOrder(sameKey);
-        }
-
-        async function orderAction(action) {
-          const id = document.getElementById('orderId').value;
-          const res = await fetch(`/orders/${id}/${action}`, { method:
-          'POST' });
-          const text = await res.text();
-          log(`POST /orders/${id}/${action} => HTTP ${res.status} |
-          ${text}`);
-          await loadProduct();
-        }
-
-        async function restock() {
-          const res = await fetch('/products/1', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ stock: 10 })
-          });
-          log(`PUT /products/1 (补货到10) => HTTP ${res.status} | ${await
-          res.text()}`);
-          await loadProduct();
-        }
-
-        loadProduct();
-      </script>
-    </body>
-    </html>
+    userSelect.addEventListener('change', () => { loadOrders(); loadTickets(); });
+    refreshAll();
+    setInterval(refreshAll, 10000);
+  </script>
+</body>
+</html>
