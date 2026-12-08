@@ -1,9 +1,12 @@
 package com.demo.controller;
 
 import com.demo.common.ApiResponse;
+import com.demo.common.AuthInterceptor;
 import com.demo.model.CheckInRequest;
 import com.demo.model.Ticket;
+import com.demo.service.AuthService;
 import com.demo.service.CheckInService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,8 +25,9 @@ public class CheckInController {
     }
 
     @GetMapping("/api/tickets")
-    public ApiResponse<List<Ticket>> listUserTickets(@RequestParam Long userId) {
-        return ApiResponse.ok(checkInService.listByUser(userId));
+    public ApiResponse<List<Ticket>> listMyTickets(HttpServletRequest request) {
+        AuthService.AuthUser user = (AuthService.AuthUser) request.getAttribute(AuthInterceptor.ATTR_AUTH_USER);
+        return ApiResponse.ok(checkInService.listByUser(user.userId()));
     }
 
     @GetMapping("/api/orders/{orderId}/tickets")

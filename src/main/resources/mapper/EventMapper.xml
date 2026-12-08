@@ -9,6 +9,30 @@
     ORDER BY event_time ASC, id ASC
   </select>
 
+  <select id="searchEvents" resultType="com.demo.model.Event">
+    SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+    FROM events
+    <where>
+      <if test="keyword != null and keyword != ''">
+        AND (
+          title ILIKE CONCAT('%', #{keyword}, '%')
+          OR performer ILIKE CONCAT('%', #{keyword}, '%')
+          OR venue_name ILIKE CONCAT('%', #{keyword}, '%')
+        )
+      </if>
+      <if test="city != null and city != ''">
+        AND city = #{city}
+      </if>
+    </where>
+    ORDER BY event_time ASC, id ASC
+  </select>
+
+  <select id="findDistinctCities" resultType="java.lang.String">
+    SELECT DISTINCT city
+    FROM events
+    ORDER BY city ASC
+  </select>
+
   <select id="findEventById" resultType="com.demo.model.Event">
     SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
     FROM events
@@ -58,5 +82,24 @@
       price_cents = EXCLUDED.price_cents,
       limit_per_user = EXCLUDED.limit_per_user
   </insert>
+
+  <update id="updateTier">
+    UPDATE ticket_tiers
+    SET
+      stock = COALESCE(#{stock}, stock),
+      limit_per_user = COALESCE(#{limitPerUser}, limit_per_user),
+      price_cents = COALESCE(#{priceCents}, price_cents)
+    WHERE id = #{tierId}
+  </update>
+
+  <select id="getDashboardStats" resultType="com.demo.model.DashboardStats">
+    SELECT
+      (SELECT COUNT(*) FROM events) AS total_events,
+      (SELECT COALESCE(SUM(stock), 0) FROM ticket_tiers) AS total_remaining_stock,
+      (SELECT COUNT(*) FROM orders WHERE status = 'PAID') AS total_paid_orders,
+      (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE status = 'PAID') AS total_revenue_cents,
+      (SELECT COUNT(*) FROM tickets) AS total_issued_tickets,
+      (SELECT COUNT(*) FROM tickets WHERE status = 'USED') AS total_verified_tickets
+  </select>
 
 </mapper>
