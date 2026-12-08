@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>Flash-Trade | 企業級票務與核銷平台</title>
   <style>
     :root {
@@ -209,6 +210,7 @@
         <select id="cityFilter" onchange="loadEvents()">
           <option value="">全部城市</option>
         </select>
+        <input id="promoInput" placeholder="優惠碼（試試 EARLY50 / VIP20OFF）" style="max-width:240px" />
         <button class="accent" onclick="loadEvents()">檢索演出</button>
         <button class="outline" onclick="resetSearch()">重置</button>
       </div>
@@ -225,6 +227,8 @@
         <div class="panel">
           <h3>我的電子票（現場閘機 Redis + DB 雙重防重核銷）</h3>
           <div id="ticketsList">載入中...</div>
+          <h3 style="margin-top:20px">我的候補排隊（退票自動遞補）</h3>
+          <div id="waitlistBox">載入中...</div>
         </div>
       </div>
     </section>
@@ -245,6 +249,20 @@
           <input id="newVipStock" type="number" placeholder="VIP 庫存" value="10" />
         </div>
         <button class="accent" onclick="createNewEvent()">發布新演出</button>
+      </div>
+      <div class="panel" style="margin-bottom:20px">
+        <h3>限量優惠碼管理（同事務原子扣減、退單自動歸還）</h3>
+        <div class="form-grid">
+          <input id="promoCodeNew" placeholder="優惠碼（如 SUMMER30）" />
+          <select id="promoTypeNew">
+            <option value="FIXED_CENTS">固定立減（分）</option>
+            <option value="PERCENT">百分比折扣（%）</option>
+          </select>
+          <input id="promoValNew" type="number" placeholder="數值（如 3000 分或 15%）" value="3000" />
+          <input id="promoMaxNew" type="number" placeholder="全站限用次數" value="20" />
+        </div>
+        <button class="accent" onclick="createNewPromo()" style="margin-bottom:12px">建立優惠碼</button>
+        <div id="adminPromosList"></div>
       </div>
       <div class="panel">
         <h3>票檔庫存與限購管理（修改後自動淘汰 Redis 快取）</h3>
@@ -416,9 +434,9 @@
                     <span>餘票 <b>${t.stock}</b> ｜ 限購 ${t.limitPerUser} 張</span>
                     <div style="display:flex;gap:6px;align-items:center">
                       <input type="number" id="qty-${t.id}" value="1" min="1" max="${t.limitPerUser}" style="width:54px;padding:4px 6px" />
-                      <button class="accent" ${t.stock <= 0 ? 'disabled' : ''} onclick="buyTicket(${t.id}, this)">
-                        ${t.stock <= 0 ? '售罄' : '搶票'}
-                      </button>
+                      ${t.stock > 0
+                        ? `<button class="accent" onclick="buyTicket(${t.id}, this)">搶票</button>`
+                        : `<button class="outline" onclick="joinWaitlist(${t.id}, this)">售罄・加入候補</button>`}
                     </div>
                   </div>
                 </div>
@@ -433,27 +451,45 @@
       if (!authState) { openAuthModal(false); return; }
       btn.disabled = true;
       const qty = Number(document.getElementById('qty-' + tierId).value || 1);
+      const promoCode = document.getElementById('promoInput').value.trim();
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ tierId, quantity: qty, idempotencyKey: genKey('idem') })
+        body: JSON.stringify({ tierId, quantity: qty, idempotencyKey: genKey('idem'), promoCode: promoCode || null })
       });
       const json = await res.json();
       if (!res.ok) {
         showToast(json.message || '搶票失敗', true);
       } else {
-        showToast(`搶票成功！訂單 #${json.data.id}，請至「我的訂單」完成支付`);
+        const disc = json.data.discountCents > 0 ? `（已折抵 ${fmtPrice(json.data.discountCents)}）` : '';
+        showToast(`搶票成功！訂單 #${json.data.id}${disc}，請至「我的訂單」完成支付`);
       }
       await loadEvents();
     }
 
+    async function joinWaitlist(tierId, btn) {
+      if (!authState) { openAuthModal(false); return; }
+      btn.disabled = true;
+      const qty = Number(document.getElementById('qty-' + tierId).value || 1);
+      const res = await fetch('/api/waitlist', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ tierId, quantity: qty })
+      });
+      const json = await res.json();
+      showToast(res.ok ? '已加入候補隊列！有退票時系統將自動為您鎖票建單' : (json.message || '候補失敗'), !res.ok);
+      await loadEvents();
+    }
+
     async function loadWallet() {
-      const [oRes, tRes] = await Promise.all([
+      const [oRes, tRes, wRes] = await Promise.all([
         fetch('/api/orders', { headers: authHeaders() }),
-        fetch('/api/tickets', { headers: authHeaders() })
+        fetch('/api/tickets', { headers: authHeaders() }),
+        fetch('/api/waitlist', { headers: authHeaders() })
       ]);
       const orders = (await oRes.json()).data || [];
       const tickets = (await tRes.json()).data || [];
+      const waitlist = (await wRes.json()).data || [];
 
       document.getElementById('ordersList').innerHTML = !orders.length
         ? '<p style="color:#64748b;font-size:13px">尚無訂單，去演出大廳搶一張票吧</p>'
@@ -465,7 +501,7 @@
                   <strong>訂單 #${o.id}</strong>
                   <span class="badge ${o.status}">${o.status}</span>
                 </div>
-                <div>票檔 #${o.tierId} × ${o.quantity} 張 ｜ 合計 <b>${fmtPrice(o.totalCents)}</b></div>
+                <div>票檔 #${o.tierId} × ${o.quantity} 張 ｜ 實付 <b>${fmtPrice(o.totalCents)}</b> ${o.discountCents > 0 ? `<span style="color:var(--ok)">（折抵 ${fmtPrice(o.discountCents)}）</span>` : ''}</div>
                 <div style="color:#64748b;font-size:12px;margin-top:4px">
                   ${o.status === 'CREATED' ? `剩餘支付時間：約 <b>${leftSec} 秒</b>` : `建立時間：${fmtTime(o.createdAt)}`}
                 </div>
@@ -494,6 +530,20 @@
                 <button class="${t.status === 'USED' ? 'outline' : 'ok'}" onclick="verifyTicket('${t.ticketCode}', this)">
                   ${t.status === 'USED' ? '測試重複刷碼攔截' : '模擬閘機刷碼入場'}
                 </button>
+              </div>
+            </div>
+          `).join('');
+
+      document.getElementById('waitlistBox').innerHTML = !waitlist.length
+        ? '<p style="color:#64748b;font-size:13px">暫無候補排隊紀錄</p>'
+        : waitlist.map(w => `
+            <div class="item-row">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong>票檔 #${w.tierId} × ${w.quantity} 張</strong>
+                <span class="badge ${w.status === 'ALLOCATED' ? 'PAID' : 'CREATED'}">${w.status}</span>
+              </div>
+              <div style="color:#64748b;font-size:12px;margin-top:4px">
+                ${w.allocatedOrderId ? `已自動遞補生成訂單 #${w.allocatedOrderId}` : '排隊中，有人退票將自動為您建單'}
               </div>
             </div>
           `).join('');
@@ -530,12 +580,21 @@
     }
 
     async function loadAdmin() {
-      const [sRes, eRes] = await Promise.all([
+      const [sRes, eRes, pRes] = await Promise.all([
         fetch('/api/admin/stats', { headers: authHeaders() }),
-        fetch('/api/events')
+        fetch('/api/events'),
+        fetch('/api/promos')
       ]);
       const stats = (await sRes.json()).data;
       const events = (await eRes.json()).data || [];
+      const promos = (await pRes.json()).data || [];
+
+      document.getElementById('adminPromosList').innerHTML = promos.map(p => `
+        <div class="item-row" style="display:flex;justify-content:space-between;align-items:center">
+          <span><b>${p.code}</b>（${p.discountType === 'PERCENT' ? p.discountValue + '% OFF' : '立減 ' + fmtPrice(p.discountValue)}）</span>
+          <span>已用 <b>${p.usedCount} / ${p.maxUses}</b></span>
+        </div>
+      `).join('');
 
       if (stats) {
         document.getElementById('statsGrid').innerHTML = [
@@ -563,6 +622,21 @@
           `).join('')}
         </div>
       `).join('');
+    }
+
+    async function createNewPromo() {
+      const res = await fetch('/api/admin/promos', {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({
+          code: document.getElementById('promoCodeNew').value.trim(),
+          discountType: document.getElementById('promoTypeNew').value,
+          discountValue: Number(document.getElementById('promoValNew').value),
+          maxUses: Number(document.getElementById('promoMaxNew').value)
+        })
+      });
+      const json = await res.json();
+      showToast(res.ok ? '優惠碼已建立！' : (json.message || '建立失敗'), !res.ok);
+      if (res.ok) await loadAdmin();
     }
 
     async function saveTier(tierId) {

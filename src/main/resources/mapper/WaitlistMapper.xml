@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.WaitlistMapper">
+
+  <select id="insertEntry" resultType="java.lang.Long">
+    INSERT INTO waiting_queue (tier_id, user_id, quantity, status)
+    VALUES (#{tierId}, #{userId}, #{quantity}, 'WAITING')
+    RETURNING id
+  </select>
+
+  <select id="findById" resultType="com.demo.model.WaitingQueueEntry">
+    SELECT id, tier_id, user_id, quantity, status, allocated_order_id, created_at
+    FROM waiting_queue
+    WHERE id = #{id}
+  </select>
+
+  <select id="findByUserId" resultType="com.demo.model.WaitingQueueEntry">
+    SELECT id, tier_id, user_id, quantity, status, allocated_order_id, created_at
+    FROM waiting_queue
+    WHERE user_id = #{userId}
+    ORDER BY created_at DESC
+    LIMIT 50
+  </select>
+
+  <select id="findWaitingByUserAndTier" resultType="com.demo.model.WaitingQueueEntry">
+    SELECT id, tier_id, user_id, quantity, status, allocated_order_id, created_at
+    FROM waiting_queue
+    WHERE user_id = #{userId} AND tier_id = #{tierId} AND status = 'WAITING'
+    LIMIT 1
+  </select>
+
+  <!-- 對標 alf.io：使用部分索引 + FOR UPDATE SKIP LOCKED 併發安全撈出排第一的候補者 -->
+  <select id="lockNextEligible" resultType="com.demo.model.WaitingQueueEntry">
+    SELECT id, tier_id, user_id, quantity, status, allocated_order_id, created_at
+    FROM waiting_queue
+    WHERE tier_id = #{tierId} AND status = 'WAITING' AND quantity &lt;= #{availableStock}
+    ORDER BY created_at ASC, id ASC
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+  </select>
+
+  <update id="markAllocated">
+    UPDATE waiting_queue
+    SET status = 'ALLOCATED', allocated_order_id = #{orderId}
+    WHERE id = #{id} AND status = 'WAITING'
+  </update>
+
+  <update id="cancelEntry">
+    UPDATE waiting_queue
+    SET status = 'CANCELLED'
+    WHERE id = #{id} AND user_id = #{userId} AND status = 'WAITING'
+  </update>
+
+</mapper>

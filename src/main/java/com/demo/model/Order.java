@@ -8,6 +8,8 @@ public record Order(
     Long tierId,
     Integer quantity,
     Integer totalCents,
+    Long promoCodeId,
+    Integer discountCents,
     String status,
     String idempotencyKey,
     String paymentNo,

@@ -2,14 +2,18 @@ package com.demo;
 
 import com.demo.common.BizException;
 import com.demo.model.AuthResponse;
+import com.demo.model.CreatePromoRequest;
 import com.demo.model.EventWithTiers;
 import com.demo.model.Order;
 import com.demo.model.Ticket;
 import com.demo.model.UpdateTierRequest;
+import com.demo.model.WaitingQueueEntry;
 import com.demo.service.AuthService;
 import com.demo.service.CheckInService;
 import com.demo.service.EventService;
 import com.demo.service.OrderService;
+import com.demo.service.PromoCodeService;
+import com.demo.service.WaitlistService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,12 +44,20 @@ class OrderServiceTest {
     private EventService eventService;
 
     @Autowired
+    private PromoCodeService promoCodeService;
+
+    @Autowired
+    private WaitlistService waitlistService;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     private Long testTierId;
 
     @BeforeEach
     void resetData() {
+        jdbcTemplate.execute("DELETE FROM waiting_queue");
+        jdbcTemplate.execute("DELETE FROM promo_code_usages");
         jdbcTemplate.execute("DELETE FROM tickets");
         jdbcTemplate.execute("DELETE FROM orders");
         jdbcTemplate.execute("DELETE FROM user_ticket_limits");
@@ -284,6 +296,56 @@ class OrderServiceTest {
         var updatedTier = eventService.updateTier(testTierId, new UpdateTierRequest(99, 3, null));
         assertEquals(99, updatedTier.stock());
         assertEquals(3, updatedTier.limitPerUser());
+    }
+
+    @Test
+    void shouldEnforcePromoCodeLimitAndReleaseOnCancel() {
+        String code = "TEST_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        promoCodeService.createPromo(new CreatePromoRequest(code, "FIXED_CENTS", 2000, 1, null));
+
+        Order o1 = orderService.placeOrder(3001L, testTierId, 1, "idem-" + UUID.randomUUID(), code);
+        assertEquals(2000, o1.discountCents());
+        assertEquals(4800, o1.totalCents());
+
+        // 總限次 1 次已滿，第二個用戶應被攔截
+        assertThrows(BizException.class, () ->
+            orderService.placeOrder(3002L, testTierId, 1, "idem-" + UUID.randomUUID(), code)
+        );
+
+        // 取消訂單後優惠碼名額補償退回，第二個用戶即可成功使用
+        orderService.cancelOrder(o1.id());
+        Order o2 = orderService.placeOrder(3002L, testTierId, 1, "idem-" + UUID.randomUUID(), code);
+        assertEquals(2000, o2.discountCents());
+        assertEquals(4800, o2.totalCents());
+    }
+
+    @Test
+    void shouldAutoAllocateWaitlistOnOrderCancel() {
+        jdbcTemplate.update("UPDATE ticket_tiers SET stock = 1 WHERE id = ?", testTierId);
+
+        // User 4001 買走最後一張，庫存歸 0
+        Order o1 = orderService.placeOrder(4001L, testTierId, 1, "idem-" + UUID.randomUUID());
+        assertEquals(0, getStock(testTierId));
+
+        // User 4002（排第 1）和 User 4003（排第 2）加入候補
+        WaitingQueueEntry w1 = waitlistService.joinWaitlist(4002L, testTierId, 1);
+        WaitingQueueEntry w2 = waitlistService.joinWaitlist(4003L, testTierId, 1);
+        assertEquals("WAITING", w1.status());
+        assertEquals("WAITING", w2.status());
+
+        // User 4001 取消訂單 → 系統自動把票遞補給排第 1 的 User 4002！
+        orderService.cancelOrder(o1.id());
+        assertEquals(0, getStock(testTierId), "釋放的票應直接鎖給候補第 1 名，不流回公海");
+
+        WaitingQueueEntry w1After = waitlistService.listByUser(4002L).get(0);
+        WaitingQueueEntry w2After = waitlistService.listByUser(4003L).get(0);
+        assertEquals("ALLOCATED", w1After.status());
+        assertNotNull(w1After.allocatedOrderId());
+        assertEquals("WAITING", w2After.status());
+
+        Order autoOrder = orderService.getOrder(w1After.allocatedOrderId());
+        assertEquals(4002L, autoOrder.userId());
+        assertEquals("CREATED", autoOrder.status());
     }
 
     private Integer getStock(Long tierId) {
