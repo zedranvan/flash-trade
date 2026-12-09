@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/api/client.ts","./src/components/AdminDashboard.tsx","./src/components/AuthModal.tsx","./src/components/CheckInView.tsx","./src/components/CheckoutDrawer.tsx","./src/components/EventGrid.tsx","./src/components/MyWallet.tsx","./src/components/Navbar.tsx"],"version":"5.9.3"}
