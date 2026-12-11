@@ -102,13 +102,13 @@ public class PromoCodeService {
     }
 
     private int calculateDiscount(PromoCode promo, int subtotalCents) {
-        int discount;
+        long discount;
         if ("PERCENT".equals(promo.discountType())) {
-            discount = (int) Math.round(subtotalCents * (promo.discountValue() / 100.0));
+            discount = Math.round(((long) subtotalCents * promo.discountValue()) / 100.0);
         } else {
             discount = promo.discountValue();
         }
-        return Math.min(discount, subtotalCents);
+        return (int) Math.min(discount, subtotalCents);
     }
 
     public record PromoDiscount(Long promoCodeId, int discountCents) {}

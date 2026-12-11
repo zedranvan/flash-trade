@@ -106,7 +106,7 @@ public class EventService {
                 eventMapper.upsertTier(eventId, tier);
             }
         }
-        cacheService.evictEventCaches(eventId);
+        cacheService.evictEventCachesAfterCommit(eventId);
         return getEventDetail(eventId);
     }
 
@@ -126,7 +126,7 @@ public class EventService {
             throw new BizException(400, "票價不能為負數");
         }
         eventMapper.updateTier(tierId, req.stock(), req.limitPerUser(), req.priceCents());
-        cacheService.evictEventCaches(existing.eventId());
+        cacheService.evictEventCachesAfterCommit(existing.eventId());
         return eventMapper.findTierById(tierId);
     }
 
@@ -150,7 +150,7 @@ public class EventService {
                     eventMapper.upsertTier(eventId, tier);
                 }
             }
-            cacheService.evictEventCaches(eventId);
+            cacheService.evictEventCachesAfterCommit(eventId);
             synced++;
         }
         return synced;

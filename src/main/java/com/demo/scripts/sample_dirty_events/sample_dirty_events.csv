@@ -1,0 +1,10 @@
+ externalId,title,eventType,performer,venueName,city,eventTime,tierCode,
+    tierName,priceCents,stock,limitPerUser
+    csv-demo-001,海風夏夜專場,concert,海風樂隊,中央車站,Guangzhou,2026-12-2
+    0T20:00:00Z,VIP,前區VIP,58000,100,2
+    csv-demo-001,海風夏夜專場,concert,海風樂隊,中央車站,Guangzhou,2026-12-2
+    0T20:00:00Z,VIP,前區VIP,58000,100,2
+    csv-demo-bad-price,價格異常測試場,concert,測試藝人,Livehouse,Shenzhen,2
+    026-12-21T20:00:00Z,STD,普通區,-100,50,2
+    csv-demo-bad-time,時間異常測試場,livehouse,測試藝人,Livehouse,Zhuhai,no
+    t-a-date,GA,早鳥票,18000,80,4

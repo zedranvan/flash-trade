@@ -141,7 +141,13 @@ def clean_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def sync_to_backend(backend_url: str, events: list[dict[str, Any]]) -> dict[str, Any]:
-    resp = requests.post(backend_url, json=events, timeout=15)
+    sync_secret = os.getenv("SYNC_SECRET", "flash-trade-sync-secret-dev")
+    resp = requests.post(
+        backend_url,
+        json=events,
+        headers={"X-Sync-Secret": sync_secret},
+        timeout=15,
+    )
     resp.raise_for_status()
     return resp.json()
 

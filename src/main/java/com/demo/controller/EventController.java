@@ -1,6 +1,7 @@
 package com.demo.controller;
 
 import com.demo.common.ApiResponse;
+import com.demo.common.AuditAction;
 import com.demo.model.DashboardStats;
 import com.demo.model.EventSyncRequest;
 import com.demo.model.EventWithTiers;
@@ -43,11 +44,13 @@ public class EventController {
         return ApiResponse.ok(eventService.getEventDetail(id));
     }
 
+    @AuditAction(action = "CREATE_EVENT", targetType = "EVENT")
     @PostMapping("/api/admin/events")
     public ApiResponse<EventWithTiers> createEvent(@RequestBody EventSyncRequest req) {
         return ApiResponse.ok(eventService.createEvent(req));
     }
 
+    @AuditAction(action = "UPDATE_TIER", targetType = "TICKET_TIER")
     @PatchMapping("/api/admin/tiers/{id}")
     public ApiResponse<TicketTier> updateTier(@PathVariable Long id, @RequestBody UpdateTierRequest req) {
         return ApiResponse.ok(eventService.updateTier(id, req));
@@ -58,6 +61,7 @@ public class EventController {
         return ApiResponse.ok(eventService.getDashboardStats());
     }
 
+    @AuditAction(action = "SYNC_EVENTS", targetType = "EVENT")
     @PostMapping("/api/admin/events/sync")
     public ApiResponse<Map<String, Integer>> syncEvents(@RequestBody List<EventSyncRequest> events) {
         int count = eventService.syncEvents(events);

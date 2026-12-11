@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -17,11 +18,12 @@ import java.util.List;
 /**
  * 售罄候補排隊服務（對標 alf.io WaitingQueueManager）：
  * 票檔售罄時允許登記候補；當有退單／超時回補庫存時，透過 FOR UPDATE SKIP LOCKED
- * 自動為排第一名的候補者鎖票並生成待支付訂單。
+ * 在獨立事務中自動將釋放庫存遞補給下一位合資格候補者。
  */
 @Service
 public class WaitlistService {
     private static final Logger log = LoggerFactory.getLogger(WaitlistService.class);
+    private static final int MAX_ALLOCATION_ITERATIONS = 50;
 
     private final WaitlistMapper waitlistMapper;
     private final EventMapper eventMapper;
@@ -75,43 +77,49 @@ public class WaitlistService {
     }
 
     /**
-     * 在退單／超時回補庫存的同一事務中呼叫：嘗試把剛剛釋放出的票直接遞補給隊頭候補者。
+     * 在獨立新事務中執行候補遞補，與原單取消／超時事務解耦；
+     * 若隊頭候補已達限購上限，會作廢該紀錄並繼續嘗試下一位合資格候補者，避免釋放庫存滯留。
      */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void tryAllocateNext(Long tierId) {
         TicketTier tier = eventMapper.findTierById(tierId);
         if (tier == null || tier.stock() <= 0) {
             return;
         }
-        WaitingQueueEntry next = waitlistMapper.lockNextEligible(tierId, tier.stock());
-        if (next == null) {
-            return;
-        }
+        int remainingStock = tier.stock();
+        for (int attempt = 0; attempt < MAX_ALLOCATION_ITERATIONS && remainingStock > 0; attempt++) {
+            WaitingQueueEntry next = waitlistMapper.lockNextEligible(tierId, remainingStock);
+            if (next == null) {
+                return;
+            }
 
-        // 先檢驗候補者限購配額與原子扣庫存
-        int limitOk = orderMapper.acquireUserLimit(next.userId(), tierId, next.quantity());
-        if (limitOk == 0) {
-            waitlistMapper.cancelEntry(next.id(), next.userId());
-            log.info("[候補遞補] 用戶 userId={} 已達限購上限，跳過候補 entryId={}", next.userId(), next.id());
-            return;
-        }
-        int stockOk = orderMapper.deductStock(tierId, next.quantity());
-        if (stockOk == 0) {
-            orderMapper.releaseUserLimit(next.userId(), tierId, next.quantity());
-            return;
-        }
+            int limitOk = orderMapper.acquireUserLimit(next.userId(), tierId, next.quantity());
+            if (limitOk == 0) {
+                waitlistMapper.cancelEntry(next.id(), next.userId());
+                log.info("[候補遞補] 用戶 userId={} 已達限購上限，跳過並繼續檢查下一位候補 entryId={}", next.userId(), next.id());
+                continue;
+            }
 
-        int totalCents = tier.priceCents() * next.quantity();
-        Long orderId = orderMapper.insertOrder(
-            next.userId(),
-            tierId,
-            next.quantity(),
-            totalCents,
-            null,
-            0,
-            "waitlist-" + next.id(),
-            expireSeconds
-        );
-        waitlistMapper.markAllocated(next.id(), orderId);
-        log.info("[候補遞補] 成功為候補 entryId={} (userId={}) 自動鎖票生成訂單 orderId={}", next.id(), next.userId(), orderId);
+            int stockOk = orderMapper.deductStock(tierId, next.quantity());
+            if (stockOk == 0) {
+                orderMapper.releaseUserLimit(next.userId(), tierId, next.quantity());
+                return;
+            }
+
+            int totalCents = Math.multiplyExact(tier.priceCents(), next.quantity());
+            Long orderId = orderMapper.insertOrder(
+                next.userId(),
+                tierId,
+                next.quantity(),
+                totalCents,
+                null,
+                0,
+                "waitlist-" + next.id(),
+                expireSeconds
+            );
+            waitlistMapper.markAllocated(next.id(), orderId);
+            remainingStock -= next.quantity();
+            log.info("[候補遞補] 成功為候補 entryId={} (userId={}) 自動鎖票生成訂單 orderId={}", next.id(), next.userId(), orderId);
+        }
     }
 }

@@ -2,104 +2,98 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
   "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.demo.mapper.EventMapper">
-
-  <select id="findAllEvents" resultType="com.demo.model.Event">
-    SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
-    FROM events
-    ORDER BY event_time ASC, id ASC
-  </select>
-
-  <select id="searchEvents" resultType="com.demo.model.Event">
-    SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
-    FROM events
-    <where>
-      <if test="keyword != null and keyword != ''">
-        AND (
-          title ILIKE CONCAT('%', #{keyword}, '%')
-          OR performer ILIKE CONCAT('%', #{keyword}, '%')
-          OR venue_name ILIKE CONCAT('%', #{keyword}, '%')
-        )
-      </if>
-      <if test="city != null and city != ''">
-        AND city = #{city}
-      </if>
-    </where>
-    ORDER BY event_time ASC, id ASC
-  </select>
-
-  <select id="findDistinctCities" resultType="java.lang.String">
-    SELECT DISTINCT city
-    FROM events
-    ORDER BY city ASC
-  </select>
-
-  <select id="findEventById" resultType="com.demo.model.Event">
-    SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
-    FROM events
-    WHERE id = #{id}
-  </select>
-
-  <select id="findAllTiers" resultType="com.demo.model.TicketTier">
-    SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
-    FROM ticket_tiers
-    ORDER BY event_id ASC, price_cents ASC
-  </select>
-
-  <select id="findTiersByEventId" resultType="com.demo.model.TicketTier">
-    SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
-    FROM ticket_tiers
-    WHERE event_id = #{eventId}
-    ORDER BY price_cents ASC
-  </select>
-
-  <select id="findTierById" resultType="com.demo.model.TicketTier">
-    SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
-    FROM ticket_tiers
-    WHERE id = #{tierId}
-  </select>
-
-  <select id="upsertEvent" resultType="java.lang.Long">
-    INSERT INTO events (external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, updated_at)
-    VALUES (#{req.externalId}, #{req.title}, #{req.eventType}, #{req.performer}, #{req.venueName}, #{req.city}, #{req.eventTime}, #{req.sourceUrl}, #{req.accentColor}, NOW())
-    ON CONFLICT (external_id) DO UPDATE SET
-      title = EXCLUDED.title,
-      event_type = EXCLUDED.event_type,
-      performer = EXCLUDED.performer,
-      venue_name = EXCLUDED.venue_name,
-      city = EXCLUDED.city,
-      event_time = EXCLUDED.event_time,
-      source_url = EXCLUDED.source_url,
-      accent_color = EXCLUDED.accent_color,
-      updated_at = NOW()
-    RETURNING id
-  </select>
-
-  <insert id="upsertTier">
-    INSERT INTO ticket_tiers (event_id, tier_code, tier_name, price_cents, stock, limit_per_user)
-    VALUES (#{eventId}, #{tier.tierCode}, #{tier.tierName}, #{tier.priceCents}, #{tier.stock}, #{tier.limitPerUser})
-    ON CONFLICT (event_id, tier_code) DO UPDATE SET
-      tier_name = EXCLUDED.tier_name,
-      price_cents = EXCLUDED.price_cents,
-      limit_per_user = EXCLUDED.limit_per_user
-  </insert>
-
-  <update id="updateTier">
-    UPDATE ticket_tiers
-    SET
-      stock = COALESCE(#{stock}, stock),
-      limit_per_user = COALESCE(#{limitPerUser}, limit_per_user),
-      price_cents = COALESCE(#{priceCents}, price_cents)
-    WHERE id = #{tierId}
-  </update>
-
-  <select id="getDashboardStats" resultType="com.demo.model.DashboardStats">
-    SELECT
-      (SELECT COUNT(*) FROM events) AS total_events,
-      (SELECT COALESCE(SUM(stock), 0) FROM ticket_tiers) AS total_remaining_stock,
-      (SELECT COUNT(*) FROM orders WHERE status = 'PAID') AS total_paid_orders,
-      (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE status = 'PAID') AS total_revenue_cents,
-      (SELECT COUNT(*) FROM tickets) AS total_issued_tickets,
-      (SELECT COUNT(*) FROM tickets WHERE status = 'USED') AS total_verified_tickets
-  </select>
-
+    <select id="findAllEvents" resultType="com.demo.model.Event">
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+        FROM events
+        ORDER BY event_time ASC, id ASC
+    </select>
+    <select id="searchEvents" resultType="com.demo.model.Event">
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+        FROM events
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                title ILIKE CONCAT('%', #{keyword}, '%')
+                OR performer ILIKE CONCAT('%', #{keyword}, '%')
+                OR venue_name ILIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
+            <if test="city != null and city != ''">
+                AND city = #{city}
+            </if>
+        </where>
+        ORDER BY event_time ASC, id ASC
+    </select>
+    <select id="findDistinctCities" resultType="java.lang.String">
+        SELECT DISTINCT city
+        FROM events
+        ORDER BY city ASC
+    </select>
+    <select id="findEventById" resultType="com.demo.model.Event">
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+        FROM events
+        WHERE id = #{id}
+    </select>
+    <select id="findAllTiers" resultType="com.demo.model.TicketTier">
+        SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
+        FROM ticket_tiers
+        ORDER BY event_id ASC, price_cents ASC
+    </select>
+    <select id="findTiersByEventId" resultType="com.demo.model.TicketTier">
+        SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
+        FROM ticket_tiers
+        WHERE event_id = #{eventId}
+        ORDER BY price_cents ASC
+    </select>
+    <select id="findTierById" resultType="com.demo.model.TicketTier">
+        SELECT id, event_id, tier_code, tier_name, price_cents, stock, limit_per_user
+        FROM ticket_tiers
+        WHERE id = #{tierId}
+    </select>
+    <select id="countTierByExternalAndCode" resultType="int">
+        SELECT COUNT(*)
+        FROM ticket_tiers t
+        JOIN events e ON e.id = t.event_id
+        WHERE e.external_id = #{externalId} AND t.tier_code = #{tierCode}
+    </select>
+    <select id="upsertEvent" resultType="java.lang.Long">
+        INSERT INTO events (external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, updated_at)
+        VALUES (#{req.externalId}, #{req.title}, #{req.eventType}, #{req.performer}, #{req.venueName}, #{req.city}, #{req.eventTime}, #{req.sourceUrl}, #{req.accentColor}, NOW())
+        ON CONFLICT (external_id) DO UPDATE SET
+        title = EXCLUDED.title,
+        event_type = EXCLUDED.event_type,
+        performer = EXCLUDED.performer,
+        venue_name = EXCLUDED.venue_name,
+        city = EXCLUDED.city,
+        event_time = EXCLUDED.event_time,
+        source_url = EXCLUDED.source_url,
+        accent_color = EXCLUDED.accent_color,
+        updated_at = NOW()
+        RETURNING id
+    </select>
+    <insert id="upsertTier">
+        INSERT INTO ticket_tiers (event_id, tier_code, tier_name, price_cents, stock, limit_per_user)
+        VALUES (#{eventId}, #{tier.tierCode}, #{tier.tierName}, #{tier.priceCents}, #{tier.stock}, #{tier.limitPerUser})
+        ON CONFLICT (event_id, tier_code) DO UPDATE SET
+        tier_name = EXCLUDED.tier_name,
+        price_cents = EXCLUDED.price_cents,
+        limit_per_user = EXCLUDED.limit_per_user
+    </insert>
+    <update id="updateTier">
+        UPDATE ticket_tiers
+        SET
+        stock = COALESCE(#{stock}, stock),
+        limit_per_user = COALESCE(#{limitPerUser}, limit_per_user),
+        price_cents = COALESCE(#{priceCents}, price_cents)
+        WHERE id = #{tierId}
+    </update>
+    <select id="getDashboardStats" resultType="com.demo.model.DashboardStats">
+        SELECT
+        (SELECT COUNT(*) FROM events) AS total_events,
+        (SELECT COALESCE(SUM(stock), 0) FROM ticket_tiers) AS total_remaining_stock,
+        (SELECT COUNT(*) FROM orders WHERE status = 'PAID') AS total_paid_orders,
+        (SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE status = 'PAID') AS total_revenue_cents,
+        (SELECT COUNT(*) FROM tickets) AS total_issued_tickets,
+        (SELECT COUNT(*) FROM tickets WHERE status = 'USED') AS total_verified_tickets
+    </select>
 </mapper>

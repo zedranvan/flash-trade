@@ -2,7 +2,7 @@ package com.demo.controller;
 
 import com.demo.common.ApiResponse;
 import com.demo.common.AuthInterceptor;
-import com.demo.common.BizException;
+import com.demo.common.RateLimit;
 import com.demo.model.Order;
 import com.demo.model.PayOrderRequest;
 import com.demo.model.PlaceOrderRequest;
@@ -22,9 +22,10 @@ public class OrderController {
         this.orderService = orderService;
     }
 
+    @RateLimit(maxRequests = 15, windowSeconds = 10)
     @PostMapping
     public ApiResponse<Order> placeOrder(@RequestBody PlaceOrderRequest req, HttpServletRequest request) {
-        AuthService.AuthUser user = currentUser(request);
+        AuthService.AuthUser user = AuthInterceptor.currentUser(request);
         Order order = orderService.placeOrder(user.userId(), req.tierId(), req.quantity(), req.idempotencyKey(), req.promoCode());
         return ApiResponse.ok(order);
     }
@@ -32,13 +33,13 @@ public class OrderController {
     @GetMapping("/{id}")
     public ApiResponse<Order> getOrder(@PathVariable Long id, HttpServletRequest request) {
         Order order = orderService.getOrder(id);
-        ensureOwnerOrAdmin(order, currentUser(request));
+        AuthInterceptor.ensureOwnerOrAdmin(order.userId(), AuthInterceptor.currentUser(request), "無權查看他人訂單");
         return ApiResponse.ok(order);
     }
 
     @GetMapping
     public ApiResponse<List<Order>> listMyOrders(HttpServletRequest request) {
-        AuthService.AuthUser user = currentUser(request);
+        AuthService.AuthUser user = AuthInterceptor.currentUser(request);
         return ApiResponse.ok(orderService.listUserOrders(user.userId()));
     }
 
@@ -49,24 +50,14 @@ public class OrderController {
         HttpServletRequest request
     ) {
         Order order = orderService.getOrder(id);
-        ensureOwnerOrAdmin(order, currentUser(request));
+        AuthInterceptor.ensureOwnerOrAdmin(order.userId(), AuthInterceptor.currentUser(request), "無權操作他人訂單");
         return ApiResponse.ok(orderService.payOrder(id, req.paymentNo()));
     }
 
     @PostMapping("/{id}/cancel")
     public ApiResponse<Order> cancelOrder(@PathVariable Long id, HttpServletRequest request) {
         Order order = orderService.getOrder(id);
-        ensureOwnerOrAdmin(order, currentUser(request));
+        AuthInterceptor.ensureOwnerOrAdmin(order.userId(), AuthInterceptor.currentUser(request), "無權操作他人訂單");
         return ApiResponse.ok(orderService.cancelOrder(id));
-    }
-
-    private AuthService.AuthUser currentUser(HttpServletRequest request) {
-        return (AuthService.AuthUser) request.getAttribute(AuthInterceptor.ATTR_AUTH_USER);
-    }
-
-    private void ensureOwnerOrAdmin(Order order, AuthService.AuthUser user) {
-        if (!"ADMIN".equals(user.role()) && !order.userId().equals(user.userId())) {
-            throw new BizException(403, "無權操作他人訂單");
-        }
     }
 }

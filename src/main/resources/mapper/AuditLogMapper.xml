@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.AuditLogMapper">
+
+  <insert id="insertLog">
+    INSERT INTO admin_audit_logs (operator_id, operator_name, action, target_type, target_id, detail, duration_ms)
+    VALUES (#{operatorId}, #{operatorName}, #{action}, #{targetType}, #{targetId}, #{detail}, #{durationMs})
+  </insert>
+
+  <select id="findPage" resultType="com.demo.model.AdminAuditLog">
+    SELECT id, operator_id, operator_name, action, target_type, target_id, detail, duration_ms, created_at
+    FROM admin_audit_logs
+    ORDER BY created_at DESC, id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM admin_audit_logs
+  </select>
+
+</mapper>

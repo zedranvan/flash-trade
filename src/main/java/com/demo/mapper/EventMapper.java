@@ -25,6 +25,9 @@ public interface EventMapper {
 
     TicketTier findTierById(@Param("tierId") Long tierId);
 
+    int countTierByExternalAndCode(@Param("externalId") String externalId,
+    @Param("tierCode") String tierCode);
+
     Long upsertEvent(@Param("req") EventSyncRequest req);
 
     void upsertTier(@Param("eventId") Long eventId, @Param("tier") EventSyncRequest.TierSyncItem tier);
