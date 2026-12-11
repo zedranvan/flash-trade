@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+      "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.ImportMapper">
+    <select id="insertBatch" resultType="java.lang.Long">
+        INSERT INTO import_batches (file_name, uploader_id, status)
+        VALUES (#{fileName}, #{uploaderId}, 'PROCESSING')
+        RETURNING id
+    </select>
+    <update id="finishBatch">
+        UPDATE import_batches
+        SET total_rows = #{totalRows},
+        success_rows = #{successRows},
+        duplicate_rows = #{duplicateRows},
+        error_rows = #{errorRows},
+        status = #{status}
+        WHERE id = #{id}
+    </update>
+    <select id="findBatchById" resultType="com.demo.model.ImportBatch">
+        SELECT id, file_name, uploader_id, total_rows, success_rows,
+        duplicate_rows, error_rows, status, created_at
+        FROM import_batches
+        WHERE id = #{id}
+    </select>
+    <select id="findBatchesPage" resultType="com.demo.model.ImportBatch">
+        SELECT id, file_name, uploader_id, total_rows, success_rows,
+        duplicate_rows, error_rows, status, created_at
+        FROM import_batches
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countBatches" resultType="long">
+        SELECT COUNT(*) FROM import_batches
+    </select>
+    <select id="insertError" resultType="java.lang.Long">
+        INSERT INTO import_row_errors (batch_id, row_num, external_id,
+        raw_line, error_message, status)
+        VALUES (#{batchId}, #{rowNum}, #{externalId}, #{rawLine},
+        #{errorMessage}, 'PENDING')
+        RETURNING id
+    </select>
+    <select id="findErrorsByBatch" resultType="com.demo.model.ImportRowError">
+        SELECT id, batch_id, row_num, external_id, raw_line, error_message,
+        status, resolved_at, created_at
+        FROM import_row_errors
+        <where>
+            batch_id = #{batchId}
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY row_num ASC, id ASC
+    </select>
+    <select id="findErrorById" resultType="com.demo.model.ImportRowError">
+        SELECT id, batch_id, row_num, external_id, raw_line, error_message,
+        status, resolved_at, created_at
+        FROM import_row_errors
+        WHERE id = #{id}
+    </select>
+    <update id="markErrorResolved">
+        UPDATE import_row_errors
+        SET status = 'RESOLVED', resolved_at = NOW()
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+    <update id="markBatchRowRecovered">
+        UPDATE import_batches
+        SET success_rows = success_rows + 1,
+        error_rows = GREATEST(0, error_rows - 1),
+        status = CASE WHEN GREATEST(0, error_rows - 1) = 0 THEN
+        'COMPLETED' ELSE 'COMPLETED_WITH_ERRORS' END
+        WHERE id = #{batchId}
+    </update>
+</mapper>
