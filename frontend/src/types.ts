@@ -51,7 +51,7 @@ export interface Order {
   totalCents: number
   promoCodeId: number | null
   discountCents: number | null
-  status: 'PENDING' | 'PAID' | 'CANCELLED' | 'EXPIRED' | string
+  status: 'CREATED' | 'PAID' | 'CANCELLED' | 'EXPIRED' | string
   idempotencyKey: string | null
   paymentNo: string | null
   createdAt: string
@@ -65,7 +65,7 @@ export interface Ticket {
   userId: number
   tierId: number
   ticketCode: string
-  status: 'ISSUED' | 'USED' | string
+  status: 'UNUSED' | 'USED' | string
   gateId: string | null
   createdAt: string
   verifiedAt: string | null
@@ -74,7 +74,7 @@ export interface Ticket {
 export interface PromoCode {
   id: number
   code: string
-  discountType: 'PERCENT' | 'FIXED' | string
+  discountType: 'PERCENT' | 'FIXED_CENTS' | string
   discountValue: number
   maxUses: number
   usedCount: number

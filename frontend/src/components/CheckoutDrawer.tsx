@@ -76,7 +76,7 @@ export function CheckoutDrawer({
   const estimatedDiscountCents = (() => {
     if (!activePromo || !subtotalCents) return 0
     if (activePromo.discountType === 'PERCENT') {
-      return Math.floor((subtotalCents * activePromo.discountValue) / 100)
+      return Math.round((subtotalCents * activePromo.discountValue) / 100)
     }
     return Math.min(subtotalCents, activePromo.discountValue)
   })()

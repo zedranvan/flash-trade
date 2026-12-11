@@ -4,19 +4,26 @@ import com.demo.common.BizException;
 import com.demo.mapper.EventMapper;
 import com.demo.mapper.OrderMapper;
 import com.demo.model.Order;
+import com.demo.model.PageResult;
 import com.demo.model.TicketTier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
 /**
- * 核心交易服務：防手抖冪等 + 單用戶併發限購 + 限量優惠碼 + 條件原子防超賣 + 支付出票 + 超時回補與候補自動遞補
+ * 核心交易服務：防手抖冪等 + 單用戶併發限購 + 限量優惠碼 + 條件原子防超賣 + 支付出票 + 超時回補與事務解耦候補遞補
  */
 @Service
 public class OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderMapper orderMapper;
     private final EventMapper eventMapper;
     private final TicketCacheService cacheService;
@@ -58,6 +65,17 @@ public class OrderService {
         return orderMapper.findByUserId(userId);
     }
 
+    public PageResult<Order> listAdminOrders(String status, Long userId, String keyword, int page, int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        int offset = (safePage - 1) * safeSize;
+        String cleanStatus = (status == null || status.isBlank()) ? null : status.trim();
+        String cleanKeyword = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        List<Order> items = orderMapper.findAdminOrders(cleanStatus, userId, cleanKeyword, safeSize, offset);
+        long total = orderMapper.countAdminOrders(cleanStatus, userId, cleanKeyword);
+        return new PageResult<>(items, total, safePage, safeSize);
+    }
+
     @Transactional
     public Order placeOrder(Long userId, Long tierId, Integer quantity, String idempotencyKey) {
         return placeOrder(userId, tierId, quantity, idempotencyKey, null);
@@ -77,7 +95,14 @@ public class OrderService {
             throw new BizException(409, "請求處理中，請勿重複點擊");
         }
 
-        // 2. 查票檔資訊並校驗單次購買上限
+        // 2. 在獲取資料庫寫行鎖前先校驗冪等鍵是否已落庫，避免 5 秒鎖過期後重複請求觸發無謂鎖表與回滾
+        if (orderMapper.findByIdempotencyKey(idempotencyKey) != null) {
+            throw new BizException(409, "請勿重複下單");
+        }
+
+        registerIdempotencyReleaseOnRollback(idempotencyKey);
+
+        // 3. 查票檔資訊並校驗單次購買上限與金額溢位
         TicketTier tier = eventMapper.findTierById(tierId);
         if (tier == null) {
             throw new BizException(404, "票檔不存在");
@@ -86,23 +111,29 @@ public class OrderService {
             throw new BizException(409, "超過每人限購上限（最多 " + tier.limitPerUser() + " 張）");
         }
 
-        // 3. 限購原子佔位
+        int subtotalCents;
+        try {
+            subtotalCents = Math.multiplyExact(tier.priceCents(), quantity);
+        } catch (ArithmeticException e) {
+            throw new BizException(400, "購買金額超出上限");
+        }
+
+        // 4. 限購原子佔位
         int limitAcquired = orderMapper.acquireUserLimit(userId, tierId, quantity);
         if (limitAcquired == 0) {
             throw new BizException(409, "超過每人限購上限（最多 " + tier.limitPerUser() + " 張）");
         }
 
-        // 4. 限量優惠碼同事務原子預扣（若失敗自動回滾步驟 3）
-        int subtotalCents = tier.priceCents() * quantity;
+        // 5. 限量優惠碼同事務原子預扣（若失敗自動回滾步驟 4）
         PromoCodeService.PromoDiscount promo = promoCodeService.reserveForOrder(promoCode, subtotalCents);
 
-        // 5. 防超賣原子扣庫存（若不足自動回滾限購與優惠碼）
+        // 6. 防超賣原子扣庫存（若不足自動回滾限購與優惠碼）
         int stockUpdated = orderMapper.deductStock(tierId, quantity);
         if (stockUpdated == 0) {
             throw new BizException(409, "庫存不足");
         }
 
-        // 6. 生成訂單（含價格快照、折讓與 DB 唯一鍵最終兜底）
+        // 7. 生成訂單（含價格快照、折讓與 DB 唯一鍵最終兜底）
         int totalCents = Math.max(0, subtotalCents - promo.discountCents());
         Long orderId;
         try {
@@ -120,11 +151,11 @@ public class OrderService {
             throw new BizException(409, "請勿重複下單");
         }
 
-        // 7. 綁定每人限用 1 次優惠碼紀錄（若重複使用觸發唯一鍵衝突，整筆事務回滾！）
+        // 8. 綁定每人限用 1 次優惠碼紀錄（若重複使用觸發唯一鍵衝突，整筆事務回滾！）
         promoCodeService.bindUsage(promo.promoCodeId(), userId, orderId);
 
-        // 8. 先更新資料庫、再刪除快取（Cache-Aside）
-        cacheService.evictEventCaches(tier.eventId());
+        // 9. 事務提交成功後再淘汰快取（避免未提交前被併發讀請求回寫舊庫存）
+        cacheService.evictEventCachesAfterCommit(tier.eventId());
         return orderMapper.findById(orderId);
     }
 
@@ -138,13 +169,18 @@ public class OrderService {
             throw new BizException(404, "訂單不存在");
         }
 
-        // 支付回調冪等
+        // 支付回調冪等（單次查詢已支付）
         if ("PAID".equals(order.status()) && paymentNo.equals(order.paymentNo())) {
             return order;
         }
 
         int updated = orderMapper.markPaid(orderId, paymentNo);
         if (updated == 0) {
+            // 併發重複回調同一 paymentNo 時，復查最新狀態，若已由併發線程支付成功則冪等返回
+            Order latest = orderMapper.findById(orderId);
+            if (latest != null && "PAID".equals(latest.status()) && paymentNo.equals(latest.paymentNo())) {
+                return latest;
+            }
             throw new BizException(409, "訂單已過期、已取消或已完成支付，無法重複支付");
         }
         checkInService.issueTicketsForOrder(order);
@@ -187,12 +223,42 @@ public class OrderService {
         orderMapper.restoreStock(order.tierId(), order.quantity());
         orderMapper.releaseUserLimit(order.userId(), order.tierId(), order.quantity());
         promoCodeService.releaseForOrder(order);
-        // 庫存回補後立即嘗試遞補給候補隊頭（FOR UPDATE SKIP LOCKED）
-        waitlistService.tryAllocateNext(order.tierId());
 
         TicketTier tier = eventMapper.findTierById(order.tierId());
-        if (tier != null) {
-            cacheService.evictEventCaches(tier.eventId());
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        waitlistService.tryAllocateNext(order.tierId());
+                    } catch (Exception e) {
+                        log.error("[候補遞補] 訂單 {} 釋放庫存後觸發候補失敗 tierId={}", order.id(), order.tierId(), e);
+                    } finally {
+                        if (tier != null) {
+                            cacheService.evictEventCaches(tier.eventId());
+                        }
+                    }
+                }
+            });
+        } else {
+            waitlistService.tryAllocateNext(order.tierId());
+            if (tier != null) {
+                cacheService.evictEventCaches(tier.eventId());
+            }
         }
+    }
+
+    private void registerIdempotencyReleaseOnRollback(String idempotencyKey) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    cacheService.releaseIdempotencyLock(idempotencyKey);
+                }
+            }
+        });
     }
 }

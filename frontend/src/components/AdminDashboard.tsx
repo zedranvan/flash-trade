@@ -38,7 +38,7 @@ export function AdminDashboard({
 
   // Create Promo Form
   const [promoCode, setPromoCode] = useState('')
-  const [promoType, setPromoType] = useState<'PERCENT' | 'FIXED'>('PERCENT')
+  const [promoType, setPromoType] = useState<'PERCENT' | 'FIXED_CENTS'>('PERCENT')
   const [promoVal, setPromoVal] = useState('15')
   const [promoMaxUses, setPromoMaxUses] = useState('20')
 
@@ -346,11 +346,11 @@ export function AdminDashboard({
             />
             <select
               value={promoType}
-              onChange={(e) => setPromoType(e.target.value as 'PERCENT' | 'FIXED')}
+              onChange={(e) => setPromoType(e.target.value as 'PERCENT' | 'FIXED_CENTS')}
               className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white outline-none"
             >
               <option value="PERCENT">百分比折扣 (%)</option>
-              <option value="FIXED">固定減免 ($)</option>
+              <option value="FIXED_CENTS">固定減免 ($)</option>
             </select>
             <input
               type="number"

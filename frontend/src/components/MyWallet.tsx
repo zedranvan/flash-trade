@@ -130,13 +130,28 @@ export function MyWallet({
     switch (status) {
       case 'PAID':
         return 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-      case 'PENDING':
+      case 'CREATED':
         return 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
       case 'CANCELLED':
       case 'EXPIRED':
         return 'bg-zinc-800 text-zinc-400 ring-1 ring-zinc-700'
       default:
         return 'bg-zinc-800 text-zinc-300'
+    }
+  }
+
+  const statusLabel = (status: string) => {
+    switch (status) {
+      case 'CREATED':
+        return '待支付'
+      case 'PAID':
+        return '已支付'
+      case 'CANCELLED':
+        return '已取消'
+      case 'EXPIRED':
+        return '已超時'
+      default:
+        return status
     }
   }
 
@@ -271,7 +286,7 @@ export function MyWallet({
           <div className="space-y-3">
             {orders.map((o) => {
               const meta = tierLookup.get(o.tierId)
-              const isPending = o.status === 'PENDING'
+              const isPending = o.status === 'CREATED'
               return (
                 <div
                   key={o.id}
@@ -283,7 +298,7 @@ export function MyWallet({
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(o.status)}`}
                       >
-                        {o.status}
+                        {statusLabel(o.status)}
                       </span>
                       {isPending && (
                         <span className="inline-flex items-center gap-1 text-xs text-zinc-400">

@@ -165,14 +165,14 @@ export default function App() {
     setActiveTab('checkin')
   }
 
-  const pendingOrdersCount = orders.filter((o) => o.status === 'PENDING').length
+  const pendingOrdersCount = orders.filter((o) => o.status === 'CREATED').length
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <Navbar
         activeTab={activeTab}
         onTabChange={(tab) => {
-          if (tab === 'wallet' && !user) {
+          if ((tab === 'wallet' || tab === 'checkin') && !user) {
             setAuthModalOpen(true)
             return
           }

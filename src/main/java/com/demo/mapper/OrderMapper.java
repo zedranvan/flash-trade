@@ -48,4 +48,24 @@ public interface OrderMapper {
     int markExpired(@Param("id") Long id);
 
     List<Long> findExpiredOrderIds();
+
+    List<Order> findAdminOrders(
+        @Param("status") String status,
+        @Param("userId") Long userId,
+        @Param("keyword") String keyword,
+        @Param("limit") int limit,
+        @Param("offset") int offset
+    );
+
+    long countAdminOrders(
+        @Param("status") String status,
+        @Param("userId") Long userId,
+        @Param("keyword") String keyword
+    );
+
+    List<Order> findOrdersCursorAfterId(
+        @Param("status") String status,
+        @Param("lastId") long lastId,
+        @Param("limit") int limit
+    );
 }

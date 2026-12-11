@@ -46,7 +46,7 @@ export function CheckInView({ initialCode, myTickets, onVerified }: CheckInViewP
     }
   }
 
-  const unusedTickets = myTickets.filter((t) => t.status === 'ISSUED')
+  const unusedTickets = myTickets.filter((t) => t.status === 'UNUSED')
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

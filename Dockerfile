@@ -19,6 +19,7 @@ RUN mvn package -DskipTests -B
 # Stage 3: Lightweight JRE runtime
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
+ENV TZ=Asia/Shanghai
 COPY --from=backend-builder /build/target/flash-trade-0.1.0.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-Xms128m", "-Xmx288m", "-XX:MaxMetaspaceSize=96m", "-jar", "app.jar"]

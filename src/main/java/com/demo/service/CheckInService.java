@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 電子票出票與現場閘機核銷服務（Redis SETNX 快攔 + 資料庫狀態條件原子兜底）
+ * 電子票出票與現場閘機核銷服務（權限校驗 + Redis SETNX 快攔 + 資料庫狀態條件原子兜底）
  */
 @Service
 public class CheckInService {
@@ -43,11 +43,27 @@ public class CheckInService {
 
     @Transactional
     public Ticket verify(String ticketCode, String gateId) {
+        return verify(ticketCode, gateId, null);
+    }
+
+    @Transactional
+    public Ticket verify(String ticketCode, String gateId, AuthService.AuthUser operator) {
         if (ticketCode == null || ticketCode.isBlank()) {
             throw new BizException(400, "缺少核銷碼 ticketCode");
         }
         String normalizedCode = ticketCode.trim().toUpperCase();
         String gate = (gateId == null || gateId.isBlank()) ? "GATE-01" : gateId.trim();
+
+        // 若為非管理員自助核銷，先檢驗票券歸屬權防止水平越權盜刷他人票券
+        if (operator != null && !"ADMIN".equals(operator.role())) {
+            Ticket target = ticketMapper.findByCode(normalizedCode);
+            if (target == null) {
+                throw new BizException(404, "無效核銷碼，票券不存在");
+            }
+            if (!target.userId().equals(operator.userId())) {
+                throw new BizException(403, "無權核銷他人電子票");
+            }
+        }
 
         // 1. 入口快攔：5 秒內重複刷碼直接擋在資料庫外面
         if (!cacheService.tryAcquireCheckInLock(normalizedCode)) {

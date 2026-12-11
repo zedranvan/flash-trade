@@ -7,6 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.util.List;
@@ -94,6 +96,22 @@ public class TicketCacheService {
     }
 
     /**
+     * Cache-Aside：在事務提交成功後刪除快取，避免併發讀請求在事務未提交前將舊庫存回寫進 Redis。
+     */
+    public void evictEventCachesAfterCommit(Long eventId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictEventCaches(eventId);
+                }
+            });
+        } else {
+            evictEventCaches(eventId);
+        }
+    }
+
+    /**
      * Cache-Aside：資料庫更新成功後刪除快取（而非覆寫快取），降低併發雙寫不一致風險
      */
     public void evictEventCaches(Long eventId) {
@@ -117,6 +135,14 @@ public class TicketCacheService {
         } catch (Exception e) {
             log.warn("[Redis 降級] 防手抖鎖不可用，降級由資料庫唯一鍵兜底: {}", e.getMessage());
             return true;
+        }
+    }
+
+    public void releaseIdempotencyLock(String idempotencyKey) {
+        try {
+            redis.delete(KEY_IDEMPOTENCY_PREFIX + idempotencyKey);
+        } catch (Exception e) {
+            log.warn("[Redis 降級] 釋放防手抖鎖失敗 key={}: {}", idempotencyKey, e.getMessage());
         }
     }
 
