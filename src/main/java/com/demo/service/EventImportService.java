@@ -28,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EventImportService
 {
-    private static final int EXPECTED_COLUMNS = 12;
+    private static final int MIN_COLUMNS = 12;
+    private static final int MAX_COLUMNS = 14;
 
     private final ImportMapper importMapper;
     private final EventMapper eventMapper;
@@ -73,9 +74,10 @@ public class EventImportService
             }
             // 去掉 Excel 常見的 UTF-8 BOM 隱藏字元
             header = stripBom(header);
-            if (parseCsvFields(header).size() != EXPECTED_COLUMNS)
+            int headerCols = parseCsvFields(header).size();
+            if (headerCols != MIN_COLUMNS && headerCols != MAX_COLUMNS)
             {
-                throw new BizException(400, "CSV 表頭欄位數不正確，應為12 欄");
+                throw new BizException(400, "CSV 表頭欄位數不正確，應為 12 或 14 欄");
             }
 
             String line;
@@ -154,9 +156,9 @@ public class EventImportService
     EventSyncRequest parseAndValidateRow(String rawLine)
     {
         List<String> cols = parseCsvFields(rawLine);
-        if (cols.size() != EXPECTED_COLUMNS)
+        if (cols.size() != MIN_COLUMNS && cols.size() != MAX_COLUMNS)
         {
-            throw new IllegalArgumentException("欄位數量錯誤：預期 12欄，實際 " + cols.size() + " 欄");
+            throw new IllegalArgumentException("欄位數量錯誤：預期 12 或 14 欄，實際 " + cols.size() + " 欄");
         }
         String externalId = requireNonBlank(cols.get(0), "externalId不能為空");
         if (externalId.length() > 64)
@@ -174,6 +176,8 @@ public class EventImportService
         int priceCents = parseIntMin(cols.get(9), 0, "priceCents 必須為>= 0 的整數");
         int stock = parseIntMin(cols.get(10), 0, "stock 必須為 >= 0的整數");
         int limitPerUser = parseIntMin(cols.get(11), 1, "limitPerUser必須為 >= 1 的整數");
+        String imageUrl = cols.size() == MAX_COLUMNS ? defaultIfBlank(cols.get(12), "") : "";
+        String description = cols.size() == MAX_COLUMNS ? defaultIfBlank(cols.get(13), "") : "";
 
         return new EventSyncRequest(
                    externalId,
@@ -185,6 +189,8 @@ public class EventImportService
                    eventTime,
                    "",
                    "#10b981",
+                   imageUrl,
+                   description,
                    List.of(new EventSyncRequest.TierSyncItem(tierCode,
                            tierName, priceCents, stock, limitPerUser))
                );
@@ -387,6 +393,8 @@ public class EventImportService
                 req.eventTime(),
                 "",
                 "#10b981",
+                defaultIfBlank(req.imageUrl(), ""),
+                defaultIfBlank(req.description(), ""),
                 List.of(new EventSyncRequest.TierSyncItem(
                         tierCode,
                         defaultIfBlank(req.tierName(), tierCode),

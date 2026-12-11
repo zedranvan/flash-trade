@@ -13,6 +13,8 @@ public record EventSyncRequest(
     OffsetDateTime eventTime,
     String sourceUrl,
     String accentColor,
+    String imageUrl,
+    String description,
     List<TierSyncItem> tiers
 ) {
     public record TierSyncItem(

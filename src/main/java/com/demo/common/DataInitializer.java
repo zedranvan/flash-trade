@@ -37,13 +37,15 @@ public class DataInitializer implements ApplicationRunner {
                 new EventSyncRequest(
                     "sg_18758295",
                     "Factory Basel - 5 Day Pass (18+)",
-                    "concert",
+                    "festival",
                     "Factory Basel",
                     "Factory Town",
                     "Miami, FL",
-                    OffsetDateTime.parse("2026-12-02T08:30:00Z"),
+                    OffsetDateTime.parse("2026-12-20T18:30:00Z"),
                     "https://seatgeek.com/factory-basel-tickets/miami-florida-factory-town-2026-12-02-3-30-am/concert/18758295",
                     "#1f2937",
+                    "/posters/poster-outdoor-fest.jpg",
+                    "Electronic music & art week showcase across multiple outdoor stages at Factory Town Miami.",
                     List.of(
                         new EventSyncRequest.TierSyncItem("GA", "General Admission", 8500, 50, 2),
                         new EventSyncRequest.TierSyncItem("VIP", "VIP Pass", 22000, 10, 1)
@@ -56,9 +58,11 @@ public class DataInitializer implements ApplicationRunner {
                     "The Hold Steady",
                     "Brooklyn Bowl - NY",
                     "Brooklyn, NY",
-                    OffsetDateTime.parse("2026-12-02T08:30:00Z"),
+                    OffsetDateTime.parse("2026-12-22T20:30:00Z"),
                     "https://seatgeek.com/the-hold-steady-tickets/brooklyn-new-york-brooklyn-bowl-ny-2026-12-02-3-30-am/concert/18392892",
                     "#482916",
+                    "/posters/poster-indie-live.jpg",
+                    "Annual four-night residency in Williamsburg featuring full-band indie rock sets and guest openers.",
                     List.of(
                         new EventSyncRequest.TierSyncItem("GA", "General Admission", 7500, 40, 2),
                         new EventSyncRequest.TierSyncItem("VIP", "VIP Pass", 18000, 8, 1)
@@ -67,13 +71,15 @@ public class DataInitializer implements ApplicationRunner {
                 new EventSyncRequest(
                     "sg_18549529",
                     "unKommon Art Week 2026 | 4-Day Pass (21+)",
-                    "concert",
+                    "exhibition",
                     "Unkommon",
                     "Little River Studios - Miami",
                     "Miami, FL",
-                    OffsetDateTime.parse("2026-12-02T08:30:00Z"),
+                    OffsetDateTime.parse("2026-12-24T19:00:00Z"),
                     "https://seatgeek.com/unkommon-tickets/miami-florida-little-river-studios-miami-2026-12-02-3-30-am/concert/18549529",
                     "#2e405b",
+                    "/posters/poster-art-fair.jpg",
+                    "Open-air audiovisual performances and late-night DJ showcases during Miami Art Week.",
                     List.of(
                         new EventSyncRequest.TierSyncItem("GA", "General Admission", 5900, 30, 2),
                         new EventSyncRequest.TierSyncItem("VIP", "VIP Pass", 14900, 6, 1)

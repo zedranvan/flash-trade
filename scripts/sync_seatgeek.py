@@ -83,11 +83,19 @@ def normalize_event_time(raw_utc: str | None) -> str:
     return raw_utc if raw_utc.endswith("Z") else f"{raw_utc}Z"
 
 
+DEFAULT_POSTERS = [
+    "/posters/poster-outdoor-fest.jpg",
+    "/posters/poster-indie-live.jpg",
+    "/posters/poster-art-fair.jpg",
+    "/posters/poster-jazz-club.jpg",
+]
+
+
 def clean_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     cleaned: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
-    for item in raw_events:
+    for idx, item in enumerate(raw_events):
         event_type = (item.get("type") or "").lower()
         if event_type in EXCLUDED_TYPES:
             continue
@@ -107,17 +115,34 @@ def clean_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if vip_price <= base_price:
             vip_price = int(base_price * 2)
 
+        performer_name = (primary_performer.get("name") or "Various Artists")[:120]
+        venue_name = (venue.get("name") or "TBA")[:150]
+        city_name = (venue.get("display_location") or venue.get("city") or "USA")[:100]
+        image_url = (
+            (primary_performer.get("images") or {}).get("huge")
+            or primary_performer.get("image")
+            or DEFAULT_POSTERS[idx % len(DEFAULT_POSTERS)]
+        )
+        raw_desc = (item.get("description") or "").strip()
+        if not raw_desc:
+            raw_desc = (
+                f"{performer_name} live at {venue_name} ({city_name}). "
+                f"Category: {(event_type or 'concert').title()}."
+            )
+
         cleaned.append(
             {
                 "externalId": ext_id,
                 "title": (item.get("short_title") or item.get("title") or "Untitled Event")[:200],
                 "eventType": event_type or "concert",
-                "performer": (primary_performer.get("name") or "Various Artists")[:120],
-                "venueName": (venue.get("name") or "TBA")[:150],
-                "city": (venue.get("display_location") or venue.get("city") or "USA")[:100],
+                "performer": performer_name,
+                "venueName": venue_name,
+                "city": city_name,
                 "eventTime": normalize_event_time(item.get("datetime_utc")),
                 "sourceUrl": item.get("url") or "",
                 "accentColor": primary_performer.get("ada_dominant_image_color") or "#2e405b",
+                "imageUrl": image_url,
+                "description": raw_desc,
                 "tiers": [
                     {
                         "tierCode": "GA",

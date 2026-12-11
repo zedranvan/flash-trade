@@ -7,6 +7,7 @@ import com.demo.controller.AdminImportController;
 import com.demo.mapper.EventMapper;
 import com.demo.mapper.ImportMapper;
 import com.demo.mapper.UserMapper;
+import com.demo.model.EventSyncRequest;
 import com.demo.model.ImportBatch;
 import com.demo.model.ImportRowError;
 import com.demo.model.RetryImportRowRequest;
@@ -19,6 +20,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -100,6 +102,30 @@ class EventImportServiceTest {
     }
 
     @Test
+    void shouldImport14ColumnCsvWithImageAndDescription() {
+        String csv = "externalId,title,eventType,performer,venueName,city,eventTime,tierCode,tierName,priceCents,stock,limitPerUser,imageUrl,description\n"
+            + "ext-media-1,Indie Night,livehouse,Neon Waves,Vox Hall,Shenzhen,2026-12-28T20:00:00Z,GA,Standing,22000,80,2,/posters/indie.png,\"Full-band live set with visual lighting\"\n";
+
+        when(importMapper.insertBatch("media.csv", 2L)).thenReturn(11L);
+        when(eventMapper.countTierByExternalAndCode("ext-media-1", "GA")).thenReturn(0);
+        when(eventMapper.upsertEvent(any())).thenReturn(502L);
+        when(importMapper.findBatchById(11L)).thenReturn(new ImportBatch(
+            11L, "media.csv", 2L, 1, 1, 0, 0, "COMPLETED", OffsetDateTime.now()
+        ));
+
+        importService.importEventsCsv(
+            "media.csv",
+            2L,
+            new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8))
+        );
+
+        ArgumentCaptor<EventSyncRequest> captor = ArgumentCaptor.forClass(EventSyncRequest.class);
+        verify(eventMapper).upsertEvent(captor.capture());
+        assertEquals("/posters/indie.png", captor.getValue().imageUrl());
+        assertEquals("Full-band live set with visual lighting", captor.getValue().description());
+    }
+
+    @Test
     void shouldRetryPendingErrorRowAndRecoverBatch() {
         ImportRowError pending = new ImportRowError(
             77L, 10L, 5, "ext-103", "bad-line", "priceCents invalid", "PENDING", null, OffsetDateTime.now()
@@ -115,7 +141,7 @@ class EventImportServiceTest {
 
         RetryImportRowRequest req = new RetryImportRowRequest(
             "ext-103", "Fixed Show", "concert", "Band C", "Club", "Zhuhai",
-            OffsetDateTime.parse("2026-12-23T20:00:00Z"), "STD", "Standard", 18000, 20, 2
+            OffsetDateTime.parse("2026-12-23T20:00:00Z"), "STD", "Standard", 18000, 20, 2, null, null
         );
 
         ImportRowError out = importService.retryErrorRow(77L, req);
@@ -136,7 +162,7 @@ class EventImportServiceTest {
 
         RetryImportRowRequest req = new RetryImportRowRequest(
             "ext-101", "Summer Live", "concert", "Band A", "Arena", "Guangzhou",
-            OffsetDateTime.parse("2026-12-20T20:00:00Z"), "VIP", "VIP Area", 58000, 100, 2
+            OffsetDateTime.parse("2026-12-20T20:00:00Z"), "VIP", "VIP Area", 58000, 100, 2, null, null
         );
 
         BizException ex = assertThrows(BizException.class, () -> importService.retryErrorRow(78L, req));

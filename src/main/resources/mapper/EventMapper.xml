@@ -3,12 +3,12 @@
   "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.demo.mapper.EventMapper">
     <select id="findAllEvents" resultType="com.demo.model.Event">
-        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
         FROM events
         ORDER BY event_time ASC, id ASC
     </select>
     <select id="searchEvents" resultType="com.demo.model.Event">
-        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
         FROM events
         <where>
             <if test="keyword != null and keyword != ''">
@@ -30,7 +30,7 @@
         ORDER BY city ASC
     </select>
     <select id="findEventById" resultType="com.demo.model.Event">
-        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
         FROM events
         WHERE id = #{id}
     </select>
@@ -57,8 +57,8 @@
         WHERE e.external_id = #{externalId} AND t.tier_code = #{tierCode}
     </select>
     <select id="upsertEvent" resultType="java.lang.Long">
-        INSERT INTO events (external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, updated_at)
-        VALUES (#{req.externalId}, #{req.title}, #{req.eventType}, #{req.performer}, #{req.venueName}, #{req.city}, #{req.eventTime}, #{req.sourceUrl}, #{req.accentColor}, NOW())
+        INSERT INTO events (external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description, updated_at)
+        VALUES (#{req.externalId}, #{req.title}, #{req.eventType}, #{req.performer}, #{req.venueName}, #{req.city}, #{req.eventTime}, #{req.sourceUrl}, #{req.accentColor}, #{req.imageUrl}, #{req.description}, NOW())
         ON CONFLICT (external_id) DO UPDATE SET
         title = EXCLUDED.title,
         event_type = EXCLUDED.event_type,
@@ -68,6 +68,8 @@
         event_time = EXCLUDED.event_time,
         source_url = EXCLUDED.source_url,
         accent_color = EXCLUDED.accent_color,
+        image_url = COALESCE(NULLIF(EXCLUDED.image_url, ''), events.image_url),
+        description = COALESCE(NULLIF(EXCLUDED.description, ''), events.description),
         updated_at = NOW()
         RETURNING id
     </select>

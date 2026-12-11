@@ -14,5 +14,7 @@ public record RetryImportRowRequest(
         String tierName,
         Integer priceCents,
         Integer stock,
-        Integer limitPerUser
+        Integer limitPerUser,
+        String imageUrl,
+        String description
 ) {}

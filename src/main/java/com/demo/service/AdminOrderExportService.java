@@ -32,7 +32,7 @@ public class AdminOrderExportService {
         out.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
 
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
-        writer.write("訂單ID,用戶ID,票檔ID,張數,實付金額(分),優惠金額(分),狀態,冪等鍵,支付流水號,建立時間,支付時間");
+        writer.write("訂單ID,用戶ID,票檔ID,張數,實付金額(分),優惠金額(分),狀態,冪等鍵,支付流水號,建立時間,支付時間,結算幣種,下單匯率,外幣結算額");
         writer.newLine();
 
         long lastId = 0L;
@@ -68,7 +68,10 @@ public class AdminOrderExportService {
             csvCell(o.idempotencyKey()),
             csvCell(o.paymentNo()),
             csvCell(o.createdAt()),
-            csvCell(o.paidAt())
+            csvCell(o.paidAt()),
+            csvCell(o.currency()),
+            csvCell(o.fxRate()),
+            csvCell(o.payAmountMinor())
         );
     }
 

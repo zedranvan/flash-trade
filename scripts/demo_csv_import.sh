@@ -38,30 +38,38 @@ printf '%s\n' "$ERRORS_JSON" | python3 -m json.tool
 ERR_ID=$(printf '%s' "$ERRORS_JSON" | python3 -c '
 import sys, json
 rows = json.load(sys.stdin)["data"]
-bad_price = [r for r in rows if r.get("externalId") == "csv-demo-bad-price"]
-target = bad_price[0] if bad_price else rows[0]
-print(target["id"])
+if not rows:
+    print("")
+else:
+    bad_price = [r for r in rows if r.get("externalId") == "csv-demo-bad-price"]
+    target = bad_price[0] if bad_price else rows[0]
+    print(target["id"])
 ')
 
-echo ""
-echo "=== [4/5] 修復錯誤行 #${ERR_ID}（priceCents: -100 -> 28000）並重試 ==="
-curl -sS -X POST "${BASE_URL}/api/admin/imports/errors/${ERR_ID}/retry" \
-  -H "Authorization: Bearer ${TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "externalId": "csv-demo-bad-price",
-    "title": "價格異常測試場",
-    "eventType": "concert",
-    "performer": "測試藝人",
-    "venueName": "Livehouse",
-    "city": "Shenzhen",
-    "eventTime": "2026-12-21T20:00:00Z",
-    "tierCode": "STD",
-    "tierName": "普通區",
-    "priceCents": 28000,
-    "stock": 50,
-    "limitPerUser": 2
-  }' | python3 -m json.tool
+if [ -n "$ERR_ID" ]; then
+  echo ""
+  echo "=== [4/5] 修復錯誤行 #${ERR_ID}（priceCents: -100 -> 28000）並重試 ==="
+  curl -sS -X POST "${BASE_URL}/api/admin/imports/errors/${ERR_ID}/retry" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "externalId": "csv-demo-bad-price",
+      "title": "價格異常測試場",
+      "eventType": "concert",
+      "performer": "測試藝人",
+      "venueName": "Livehouse",
+      "city": "Shenzhen",
+      "eventTime": "2026-12-21T20:00:00Z",
+      "tierCode": "STD",
+      "tierName": "普通區",
+      "priceCents": 28000,
+      "stock": 50,
+      "limitPerUser": 2
+    }' | python3 -m json.tool
+else
+  echo ""
+  echo "=== [4/5] 本批資料無錯行，跳過單行重試 ==="
+fi
 
 echo ""
 echo "=== [5/5] 直接查詢 PostgreSQL 真實資料表 ==="

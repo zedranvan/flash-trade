@@ -33,27 +33,33 @@
     WHERE user_id = #{userId} AND tier_id = #{tierId}
   </update>
 
-  <!-- 核心考點 3：價格快照 + 優惠折讓 + 過期死線 + 冪等鍵唯一約束 -->
+  <!-- 核心考點 3：價格快照 + 優惠折讓 + 多幣種匯率快照 + 過期死線 + 冪等鍵唯一約束 -->
   <select id="insertOrder" resultType="java.lang.Long">
-    INSERT INTO orders (user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, expire_at)
-    VALUES (#{userId}, #{tierId}, #{quantity}, #{totalCents}, #{promoCodeId}, #{discountCents}, 'CREATED', #{idempotencyKey}, NOW() + make_interval(secs =&gt; #{expireSeconds}))
+    INSERT INTO orders (user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, expire_at, currency, fx_rate, pay_amount_minor)
+    VALUES (#{userId}, #{tierId}, #{quantity}, #{totalCents}, #{promoCodeId}, #{discountCents}, 'CREATED', #{idempotencyKey}, NOW() + make_interval(secs =&gt; #{expireSeconds}), 'USD', 1.000000, #{totalCents})
+    RETURNING id
+  </select>
+
+  <select id="insertOrderWithCurrency" resultType="java.lang.Long">
+    INSERT INTO orders (user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, expire_at, currency, fx_rate, pay_amount_minor)
+    VALUES (#{userId}, #{tierId}, #{quantity}, #{totalCents}, #{promoCodeId}, #{discountCents}, 'CREATED', #{idempotencyKey}, NOW() + make_interval(secs =&gt; #{expireSeconds}), #{currency}, #{fxRate}, #{payAmountMinor})
     RETURNING id
   </select>
 
   <select id="findById" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
     FROM orders
     WHERE id = #{id}
   </select>
 
   <select id="findByIdempotencyKey" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
     FROM orders
     WHERE idempotency_key = #{idempotencyKey}
   </select>
 
   <select id="findByUserId" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
     FROM orders
     WHERE user_id = #{userId}
     ORDER BY created_at DESC
@@ -107,7 +113,7 @@
   </sql>
 
   <select id="findAdminOrders" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
     FROM orders
     <include refid="adminOrderFilters"/>
     ORDER BY created_at DESC, id DESC
@@ -122,7 +128,7 @@
 
   <!-- 主鍵游標分批拉取（用於大數據量 CSV 流式導出，避免 OFFSET 深分頁與 OOM） -->
   <select id="findOrdersCursorAfterId" resultType="com.demo.model.Order">
-    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
     FROM orders
     <where>
       id &gt; #{lastId}

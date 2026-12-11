@@ -1,11 +1,20 @@
 import type {
+  AdminAuditLog,
   ApiResponse,
   AuthResponse,
   AuthUser,
   DashboardStats,
   EventWithTiers,
+  FxRate,
+  FxSyncResult,
+  ImportBatch,
+  ImportRowError,
   Order,
+  PageResult,
   PromoCode,
+  RateLimitSnapshot,
+  RetryImportRowRequest,
+  SlowSqlSnapshot,
   Ticket,
   TicketTier,
   WaitingQueueEntry,
@@ -28,7 +37,7 @@ export function setToken(token: string | null) {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
   }
   if (token) {
@@ -41,11 +50,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error(`伺服器返回異常 (${res.status})`)
+    throw new Error(`服务器返回异常 (${res.status})`)
   }
 
   if (!res.ok || parsed.code !== 200) {
-    throw new Error(parsed.message || `請求失敗 (${res.status})`)
+    throw new Error(parsed.message || `请求失败 (${res.status})`)
   }
   return parsed.data
 }
@@ -78,7 +87,7 @@ export const eventApi = {
 
 export const orderApi = {
   listMine: () => request<Order[]>('/api/orders'),
-  place: (tierId: number, quantity: number, promoCode?: string) =>
+  place: (tierId: number, quantity: number, promoCode?: string, currency?: string) =>
     request<Order>('/api/orders', {
       method: 'POST',
       body: JSON.stringify({
@@ -86,6 +95,7 @@ export const orderApi = {
         quantity,
         idempotencyKey: `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
         promoCode: promoCode?.trim() || null,
+        currency: currency?.trim().toUpperCase() || 'USD',
       }),
     }),
   pay: (orderId: number) =>
@@ -103,6 +113,7 @@ export const orderApi = {
 
 export const ticketApi = {
   listMine: () => request<Ticket[]>('/api/tickets'),
+  listByOrder: (orderId: number) => request<Ticket[]>(`/api/orders/${orderId}/tickets`),
   verify: (ticketCode: string, gateId: string) =>
     request<Ticket>('/api/checkin/verify', {
       method: 'POST',
@@ -150,6 +161,8 @@ export const adminApi = {
     eventTime: string
     sourceUrl: string
     accentColor: string
+    imageUrl?: string
+    description?: string
     tiers: Array<{
       tierCode: string
       tierName: string
@@ -170,6 +183,66 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  orders: (params: { status?: string; keyword?: string; page?: number; size?: number }) => {
+    const qs = new URLSearchParams()
+    if (params.status) qs.set('status', params.status)
+    if (params.keyword?.trim()) qs.set('keyword', params.keyword.trim())
+    qs.set('page', String(params.page ?? 1))
+    qs.set('size', String(params.size ?? 15))
+    return request<PageResult<Order>>(`/api/admin/orders?${qs.toString()}`)
+  },
+  exportOrdersCsv: async (status?: string) => {
+    const token = getToken()
+    const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+    const res = await fetch(`/api/admin/orders/export${qs}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) {
+      throw new Error(`导出失败 (${res.status})`)
+    }
+    return res.blob()
+  },
+  auditLogs: (page = 1, size = 20) =>
+    request<PageResult<AdminAuditLog>>(`/api/admin/audit-logs?page=${page}&size=${size}`),
+  slowSqls: () => request<SlowSqlSnapshot>('/api/admin/ops/slow-sqls'),
+  rateLimits: () => request<RateLimitSnapshot>('/api/admin/ops/rate-limits'),
+  uploadEventsCsv: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ImportBatch>('/api/admin/imports/events', {
+      method: 'POST',
+      body: form,
+    })
+  },
+  listImports: (page = 1, size = 15) =>
+    request<PageResult<ImportBatch>>(`/api/admin/imports?page=${page}&size=${size}`),
+  listImportErrors: (batchId: number, status?: string) => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+    return request<ImportRowError[]>(`/api/admin/imports/${batchId}/errors${qs}`)
+  },
+  retryImportError: (errorId: number, payload: RetryImportRowRequest) =>
+    request<ImportRowError>(`/api/admin/imports/errors/${errorId}/retry`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+}
+
+export const fxApi = {
+  listRates: () => request<FxRate[]>('/api/fx/rates'),
+  syncRates: () =>
+    request<FxSyncResult>('/api/admin/fx/sync', {
+      method: 'POST',
+    }),
+}
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: '$',
+  CNY: '¥',
+  HKD: 'HK$',
+  JPY: '¥',
+  EUR: '€',
+  SGD: 'S$',
+  GBP: '£',
 }
 
 export function formatMoney(cents: number | null | undefined): string {
@@ -177,15 +250,37 @@ export function formatMoney(cents: number | null | undefined): string {
   return `$${(cents / 100).toFixed(2)}`
 }
 
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '待定'
+export function formatCurrencyMinor(
+  amountMinor: number | null | undefined,
+  currency?: string | null,
+  minorUnitScale?: number
+): string {
+  const code = (currency || 'USD').toUpperCase()
+  const sym = CURRENCY_SYMBOLS[code] ?? `${code} `
+  const val = amountMinor ?? 0
+  const scale = minorUnitScale ?? (code === 'JPY' || code === 'KRW' ? 1 : 100)
+  if (scale <= 1) {
+    return `${sym}${Math.round(val).toLocaleString('en-US')}`
+  }
+  return `${sym}${(val / scale).toFixed(2)}`
+}
+
+export function formatOrderPayAmount(order: Order): string {
+  const code = (order.currency || 'USD').toUpperCase()
+  const minor = order.payAmountMinor != null ? order.payAmountMinor : order.totalCents
+  return formatCurrencyMinor(minor, code)
+}
+
+export function formatEventDate(iso: string | null | undefined): string {
+  if (!iso) return 'Date TBA'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('zh-TW', {
-    year: 'numeric',
+  return d.toLocaleString('en-US', {
+    weekday: 'short',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
   })
 }

@@ -3,11 +3,13 @@ package com.demo.service;
 import com.demo.common.BizException;
 import com.demo.mapper.EventMapper;
 import com.demo.mapper.OrderMapper;
+import com.demo.model.FxRate;
 import com.demo.model.Order;
 import com.demo.model.PageResult;
 import com.demo.model.TicketTier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ public class OrderService {
     private final CheckInService checkInService;
     private final PromoCodeService promoCodeService;
     private final WaitlistService waitlistService;
+    private final FxRateService fxRateService;
     private final int expireSeconds;
 
     public OrderService(
@@ -39,6 +42,20 @@ public class OrderService {
         CheckInService checkInService,
         PromoCodeService promoCodeService,
         WaitlistService waitlistService,
+        int expireSeconds
+    ) {
+        this(orderMapper, eventMapper, cacheService, checkInService, promoCodeService, waitlistService, null, expireSeconds);
+    }
+
+    @Autowired
+    public OrderService(
+        OrderMapper orderMapper,
+        EventMapper eventMapper,
+        TicketCacheService cacheService,
+        CheckInService checkInService,
+        PromoCodeService promoCodeService,
+        WaitlistService waitlistService,
+        FxRateService fxRateService,
         @Value("${app.order.expire-seconds:120}") int expireSeconds
     ) {
         this.orderMapper = orderMapper;
@@ -47,6 +64,7 @@ public class OrderService {
         this.checkInService = checkInService;
         this.promoCodeService = promoCodeService;
         this.waitlistService = waitlistService;
+        this.fxRateService = fxRateService;
         this.expireSeconds = expireSeconds;
     }
 
@@ -78,11 +96,23 @@ public class OrderService {
 
     @Transactional
     public Order placeOrder(Long userId, Long tierId, Integer quantity, String idempotencyKey) {
-        return placeOrder(userId, tierId, quantity, idempotencyKey, null);
+        return placeOrder(userId, tierId, quantity, idempotencyKey, null, "USD");
     }
 
     @Transactional
     public Order placeOrder(Long userId, Long tierId, Integer quantity, String idempotencyKey, String promoCode) {
+        return placeOrder(userId, tierId, quantity, idempotencyKey, promoCode, "USD");
+    }
+
+    @Transactional
+    public Order placeOrder(
+        Long userId,
+        Long tierId,
+        Integer quantity,
+        String idempotencyKey,
+        String promoCode,
+        String currency
+    ) {
         if (userId == null || tierId == null || quantity == null || quantity <= 0) {
             throw new BizException(400, "用戶ID、票檔ID不能為空，且購買數量必須大於 0");
         }
@@ -133,20 +163,41 @@ public class OrderService {
             throw new BizException(409, "庫存不足");
         }
 
-        // 7. 生成訂單（含價格快照、折讓與 DB 唯一鍵最終兜底）
+        // 7. 生成訂單（含價格快照、折讓、多幣種匯率快照與 DB 唯一鍵最終兜底）
         int totalCents = Math.max(0, subtotalCents - promo.discountCents());
+        String targetCurrency = (currency == null || currency.isBlank()) ? "USD" : currency.trim().toUpperCase();
+        FxRate fxSnapshot = (!"USD".equals(targetCurrency) && fxRateService != null)
+            ? fxRateService.requireRate(targetCurrency)
+            : null;
         Long orderId;
         try {
-            orderId = orderMapper.insertOrder(
-                userId,
-                tierId,
-                quantity,
-                totalCents,
-                promo.promoCodeId(),
-                promo.discountCents(),
-                idempotencyKey,
-                expireSeconds
-            );
+            if (fxSnapshot != null) {
+                long payAmountMinor = fxRateService.convertFromUsdCents(totalCents, fxSnapshot);
+                orderId = orderMapper.insertOrderWithCurrency(
+                    userId,
+                    tierId,
+                    quantity,
+                    totalCents,
+                    promo.promoCodeId(),
+                    promo.discountCents(),
+                    idempotencyKey,
+                    expireSeconds,
+                    fxSnapshot.currency(),
+                    fxSnapshot.rateFromBase(),
+                    payAmountMinor
+                );
+            } else {
+                orderId = orderMapper.insertOrder(
+                    userId,
+                    tierId,
+                    quantity,
+                    totalCents,
+                    promo.promoCodeId(),
+                    promo.discountCents(),
+                    idempotencyKey,
+                    expireSeconds
+                );
+            }
         } catch (DuplicateKeyException e) {
             throw new BizException(409, "請勿重複下單");
         }

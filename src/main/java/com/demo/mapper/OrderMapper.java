@@ -4,6 +4,7 @@ import com.demo.model.Order;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Mapper
@@ -33,6 +34,20 @@ public interface OrderMapper {
         @Param("discountCents") Integer discountCents,
         @Param("idempotencyKey") String idempotencyKey,
         @Param("expireSeconds") int expireSeconds
+    );
+
+    Long insertOrderWithCurrency(
+        @Param("userId") Long userId,
+        @Param("tierId") Long tierId,
+        @Param("quantity") Integer quantity,
+        @Param("totalCents") Integer totalCents,
+        @Param("promoCodeId") Long promoCodeId,
+        @Param("discountCents") Integer discountCents,
+        @Param("idempotencyKey") String idempotencyKey,
+        @Param("expireSeconds") int expireSeconds,
+        @Param("currency") String currency,
+        @Param("fxRate") BigDecimal fxRate,
+        @Param("payAmountMinor") Long payAmountMinor
     );
 
     Order findById(@Param("id") Long id);

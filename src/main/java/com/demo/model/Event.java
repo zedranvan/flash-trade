@@ -12,5 +12,7 @@ public record Event(
     String city,
     OffsetDateTime eventTime,
     String sourceUrl,
-    String accentColor
+    String accentColor,
+    String imageUrl,
+    String description
 ) {}

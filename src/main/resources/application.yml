@@ -47,3 +47,7 @@ app:
     slow-threshold-ms: ${SLOW_SQL_THRESHOLD_MS:100}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
+  fx:
+    api-url: ${FX_API_URL:https://api.frankfurter.dev/v2/rates?base=USD&quotes=CNY,HKD,JPY,EUR,SGD,GBP}
+    auto-sync: ${FX_AUTO_SYNC:false}
+    sync-interval-ms: ${FX_SYNC_INTERVAL_MS:3600000}

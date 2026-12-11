@@ -1,0 +1,208 @@
+export interface ApiResponse<T> {
+  code: number
+  message: string
+  data: T
+}
+
+export interface AuthUser {
+  userId: number
+  username: string
+  displayName: string
+  role: 'USER' | 'ADMIN' | string
+}
+
+export interface AuthResponse extends AuthUser {
+  token: string
+}
+
+export interface EventItem {
+  id: number
+  externalId: string | null
+  title: string
+  eventType: string | null
+  performer: string | null
+  venueName: string | null
+  city: string | null
+  eventTime: string | null
+  sourceUrl: string | null
+  accentColor: string | null
+  imageUrl: string | null
+  description: string | null
+}
+
+export interface TicketTier {
+  id: number
+  eventId: number
+  tierCode: string
+  tierName: string
+  priceCents: number
+  stock: number
+  limitPerUser: number
+}
+
+export interface EventWithTiers {
+  event: EventItem
+  tiers: TicketTier[]
+}
+
+export interface Order {
+  id: number
+  userId: number
+  tierId: number
+  quantity: number
+  totalCents: number
+  promoCodeId: number | null
+  discountCents: number | null
+  status: 'CREATED' | 'PAID' | 'CANCELLED' | 'EXPIRED' | string
+  idempotencyKey: string | null
+  paymentNo: string | null
+  createdAt: string
+  expireAt: string
+  paidAt: string | null
+  currency?: string | null
+  fxRate?: number | null
+  payAmountMinor?: number | null
+}
+
+export interface Ticket {
+  id: number
+  orderId: number
+  userId: number
+  tierId: number
+  ticketCode: string
+  status: 'UNUSED' | 'USED' | string
+  gateId: string | null
+  createdAt: string
+  verifiedAt: string | null
+}
+
+export interface PromoCode {
+  id: number
+  code: string
+  discountType: 'PERCENT' | 'FIXED_CENTS' | string
+  discountValue: number
+  maxUses: number
+  usedCount: number
+  expireAt: string | null
+  active: boolean
+}
+
+export interface WaitingQueueEntry {
+  id: number
+  tierId: number
+  userId: number
+  quantity: number
+  status: 'WAITING' | 'ALLOCATED' | 'CANCELLED' | string
+  allocatedOrderId: number | null
+  createdAt: string
+}
+
+export interface DashboardStats {
+  totalEvents: number
+  totalRemainingStock: number
+  totalPaidOrders: number
+  totalRevenueCents: number
+  totalIssuedTickets: number
+  totalVerifiedTickets: number
+}
+
+export interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
+export interface AdminAuditLog {
+  id: number
+  operatorId: number
+  operatorName: string
+  action: string
+  targetType: string | null
+  targetId: string | null
+  detail: string | null
+  durationMs: number
+  createdAt: string
+}
+
+export interface SlowSqlRecord {
+  sql: string
+  elapsedMs: number
+  capturedAt: string
+}
+
+export interface SlowSqlSnapshot {
+  thresholdMs: number
+  totalQueries: number
+  slowQueries: number
+  recent: SlowSqlRecord[]
+}
+
+export interface EndpointMetrics {
+  allowed: number
+  blocked: number
+}
+
+export interface RateLimitSnapshot {
+  redisFallbackCount: number
+  endpoints: Record<string, EndpointMetrics>
+}
+
+export interface ImportBatch {
+  id: number
+  fileName: string
+  uploaderId: number
+  totalRows: number
+  successRows: number
+  duplicateRows: number
+  errorRows: number
+  status: 'PROCESSING' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'FAILED' | string
+  createdAt: string
+}
+
+export interface ImportRowError {
+  id: number
+  batchId: number
+  rowNum: number
+  externalId: string | null
+  rawLine: string
+  errorMessage: string
+  status: 'PENDING' | 'RESOLVED' | string
+  resolvedAt: string | null
+  createdAt: string
+}
+
+export interface RetryImportRowRequest {
+  externalId: string
+  title: string
+  eventType: string
+  performer: string
+  venueName: string
+  city: string
+  eventTime: string
+  tierCode: string
+  tierName: string
+  priceCents: number
+  stock: number
+  limitPerUser: number
+  imageUrl?: string | null
+  description?: string | null
+}
+
+export interface FxRate {
+  currency: string
+  baseCurrency: string
+  rateFromBase: number
+  minorUnitScale: number
+  source: string
+  rateDate: string | null
+  updatedAt: string | null
+}
+
+export interface FxSyncResult {
+  updatedCount: number
+  source: string
+  rateDate: string | null
+  fallbackUsed: boolean
+  message: string
+}

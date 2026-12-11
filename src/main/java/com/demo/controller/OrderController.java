@@ -26,7 +26,9 @@ public class OrderController {
     @PostMapping
     public ApiResponse<Order> placeOrder(@RequestBody PlaceOrderRequest req, HttpServletRequest request) {
         AuthService.AuthUser user = AuthInterceptor.currentUser(request);
-        Order order = orderService.placeOrder(user.userId(), req.tierId(), req.quantity(), req.idempotencyKey(), req.promoCode());
+        Order order = (req.currency() == null || req.currency().isBlank())
+            ? orderService.placeOrder(user.userId(), req.tierId(), req.quantity(), req.idempotencyKey(), req.promoCode())
+            : orderService.placeOrder(user.userId(), req.tierId(), req.quantity(), req.idempotencyKey(), req.promoCode(), req.currency());
         return ApiResponse.ok(order);
     }
 

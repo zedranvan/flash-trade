@@ -98,6 +98,8 @@ public class EventService {
             req.eventTime() == null ? OffsetDateTime.now().plusDays(14) : req.eventTime(),
             req.sourceUrl() == null ? "" : req.sourceUrl(),
             req.accentColor() == null || req.accentColor().isBlank() ? "#1e3a5f" : req.accentColor(),
+            req.imageUrl() == null ? "" : req.imageUrl().trim(),
+            req.description() == null ? "" : req.description().trim(),
             req.tiers()
         );
         Long eventId = eventMapper.upsertEvent(normalized);

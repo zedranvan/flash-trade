@@ -1,4 +1,4 @@
-# Stage 1: Build React + Tailwind frontend
+# Stage 1: Build Vue 3 + Element Plus frontend
 FROM node:22-alpine AS frontend-builder
 WORKDIR /frontend
 COPY frontend/package*.json ./
