@@ -13,10 +13,12 @@ import {
   waitlistApi,
 } from '../api/client'
 import { useAuthStore } from '../stores/auth'
+import { useI18n } from '../stores/i18n'
 import type { Order, Ticket, WaitingQueueEntry } from '../types'
 
 const router = useRouter()
 const auth = useAuthStore()
+const { t } = useI18n()
 
 const activeTab = ref<'tickets' | 'orders' | 'waitlist'>('tickets')
 const loading = ref(false)
@@ -134,12 +136,12 @@ onUnmounted(() => {
     <section class="bg-[var(--eb-sunken)] py-10">
       <div class="eb-container flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span class="text-[12px] font-bold uppercase tracking-[0.07em] text-[#d1410c]">TICKET WALLET</span>
-          <h1 class="mt-1 mb-0 text-[32px] font-extrabold leading-[1.12] tracking-[-0.03em] text-black sm:text-[40px]">
-            My Tickets &amp; Orders
+          <span class="text-[12px] font-bold uppercase tracking-[0.07em] text-[#d1410c]">{{ t('walletEyebrow') }}</span>
+          <h1 class="mt-1 mb-0 text-[30px] font-extrabold leading-[1.12] tracking-[-0.03em] text-black sm:text-[40px]">
+            {{ t('walletTitle') }}
           </h1>
           <p class="mt-2 mb-0 text-[14px] text-[#585163]">
-            Access your QR gate passes, live payment countdowns, and auto-fill waitlist queue.
+            {{ t('walletSub') }}
           </p>
         </div>
 
@@ -150,14 +152,14 @@ onUnmounted(() => {
             @click="loadAll"
           >
             <Refresh class="h-4 w-4" />
-            <span>Refresh</span>
+            <span>{{ t('refresh') }}</span>
           </button>
           <button
             type="button"
             class="inline-flex h-10 cursor-pointer items-center rounded-full border-0 bg-[#161719] px-5 text-[13px] font-semibold text-white transition hover:bg-[#2b2d31]"
             @click="router.push('/')"
           >
-            Explore events
+            {{ t('exploreEvents') }}
           </button>
         </div>
       </div>
@@ -171,16 +173,16 @@ onUnmounted(() => {
         <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#fff2ee] text-[#ff5010]">
           <TicketIcon class="h-7 w-7" />
         </div>
-        <h2 class="mt-4 mb-0 text-[20px] font-extrabold text-[#161719]">Sign in to view your passes</h2>
+        <h2 class="mt-4 mb-0 text-[20px] font-extrabold text-[#161719]">{{ t('signInPasses') }}</h2>
         <p class="mt-2 mb-6 text-[14px] text-[#585163]">
-          Sign in to access your mobile QR passes, active reservations, and waitlist status.
+          {{ t('signInPassesSub') }}
         </p>
         <button
           type="button"
           class="h-11 cursor-pointer rounded-full border-0 bg-[var(--eb-cta)] px-7 text-[14px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)]"
           @click="auth.openAuthDialog()"
         >
-          Sign in now
+          {{ t('signInNow') }}
         </button>
       </div>
 
@@ -193,7 +195,7 @@ onUnmounted(() => {
             :class="activeTab === 'tickets' ? 'border-[var(--eb-cta)] text-[#161719]' : 'border-transparent text-[#6f7287] hover:text-[#161719]'"
             @click="activeTab = 'tickets'"
           >
-            E-Tickets ({{ tickets.length }})
+            {{ t('eTicketsTab') }} ({{ tickets.length }})
           </button>
           <button
             type="button"
@@ -201,7 +203,7 @@ onUnmounted(() => {
             :class="activeTab === 'orders' ? 'border-[var(--eb-cta)] text-[#161719]' : 'border-transparent text-[#6f7287] hover:text-[#161719]'"
             @click="activeTab = 'orders'"
           >
-            Orders ({{ orders.length }})
+            {{ t('ordersTab') }} ({{ orders.length }})
           </button>
           <button
             type="button"
@@ -209,7 +211,7 @@ onUnmounted(() => {
             :class="activeTab === 'waitlist' ? 'border-[var(--eb-cta)] text-[#161719]' : 'border-transparent text-[#6f7287] hover:text-[#161719]'"
             @click="activeTab = 'waitlist'"
           >
-            Waitlist ({{ waitlist.length }})
+            {{ t('waitlistTab') }} ({{ waitlist.length }})
           </button>
         </div>
 
@@ -225,38 +227,38 @@ onUnmounted(() => {
 
           <div v-else class="grid gap-6 md:grid-cols-2">
             <div
-              v-for="t in tickets"
-              :key="t.id"
+              v-for="ticket in tickets"
+              :key="ticket.id"
               class="relative flex flex-col justify-between overflow-hidden rounded-[16px] bg-white shadow-[0_3px_14px_rgba(25,22,19,0.06)] sm:flex-row"
             >
               <div class="flex flex-1 flex-col justify-between p-6">
                 <div>
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#ff5010]">
-                      ORDER #{{ t.orderId }} · TIER #{{ t.tierId }}
+                      ORDER #{{ ticket.orderId }} · TIER #{{ ticket.tierId }}
                     </span>
                     <span
                       class="rounded-[4px] px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em]"
                       :class="
-                        t.status === 'UNUSED'
+                        ticket.status === 'UNUSED'
                           ? 'bg-[#ceff58] text-[#161719]'
-                          : t.status === 'VOID'
+                          : ticket.status === 'VOID'
                             ? 'bg-red-50 text-red-700'
                             : 'bg-[#eceae3] text-[#585163]'
                       "
                     >
-                      {{ t.status === 'UNUSED' ? 'VALID ENTRY' : t.status === 'VOID' ? 'VOID / REFUNDED' : 'CHECKED IN' }}
+                      {{ ticket.status === 'UNUSED' ? t('validEntry') : ticket.status === 'VOID' ? t('voidRefunded') : t('checkedIn') }}
                     </span>
                   </div>
 
                   <p class="mt-4 mb-0 font-mono text-[18px] font-black tracking-wide text-[#161719]">
-                    {{ t.ticketCode }}
+                    {{ ticket.ticketCode }}
                   </p>
                   <p class="mt-1.5 mb-0 text-[12px] text-[#585163]">
-                    Issued {{ formatEventDate(t.createdAt) }}
+                    Issued {{ formatEventDate(ticket.createdAt) }}
                   </p>
-                  <p v-if="t.verifiedAt" class="mt-1 mb-0 text-[12px] font-semibold text-emerald-700">
-                    Verified at {{ t.gateId }} · {{ formatEventDate(t.verifiedAt) }}
+                  <p v-if="ticket.verifiedAt" class="mt-1 mb-0 text-[12px] font-semibold text-emerald-700">
+                    Verified at {{ ticket.gateId }} · {{ formatEventDate(ticket.verifiedAt) }}
                   </p>
                 </div>
 
@@ -264,9 +266,9 @@ onUnmounted(() => {
                   <button
                     type="button"
                     class="h-8 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-3.5 text-[12px] font-bold text-[#161719] transition hover:bg-[#e5e3da]"
-                    @click="copyCode(t.ticketCode)"
+                    @click="copyCode(ticket.ticketCode)"
                   >
-                    Copy ticket code
+                    {{ t('copyTicketCode') }}
                   </button>
                 </div>
               </div>
@@ -276,9 +278,9 @@ onUnmounted(() => {
                 <span class="pointer-events-none hidden h-5 w-5 rounded-full bg-[var(--eb-bg)] sm:absolute sm:-left-2.5 sm:-top-2.5 sm:block" />
                 <span class="pointer-events-none hidden h-5 w-5 rounded-full bg-[var(--eb-bg)] sm:absolute sm:-bottom-2.5 sm:-left-2.5 sm:block" />
                 <div class="rounded-lg bg-white p-2 shadow-xs">
-                  <QrcodeVue :value="t.ticketCode" :size="104" foreground="#161719" level="M" />
+                  <QrcodeVue :value="ticket.ticketCode" :size="104" foreground="#161719" level="M" />
                 </div>
-                <span class="mt-2.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#6f7287]">SCAN AT GATE</span>
+                <span class="mt-2.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#6f7287]">{{ t('scanAtGate') }}</span>
               </div>
             </div>
           </div>
@@ -333,14 +335,14 @@ onUnmounted(() => {
                     class="h-9 cursor-pointer rounded-full border-0 bg-[var(--eb-cta)] px-4 text-[13px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)]"
                     @click="handlePay(o.id)"
                   >
-                    Pay now
+                    {{ t('payNow') }}
                   </button>
                   <button
                     type="button"
                     class="h-9 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
                     @click="handleCancelOrder(o.id)"
                   >
-                    Cancel
+                    {{ t('cancelBtn') }}
                   </button>
                 </template>
                 <button
@@ -349,7 +351,7 @@ onUnmounted(() => {
                   class="h-9 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
                   @click="handleRefundOrder(o.id)"
                 >
-                  Request refund
+                  {{ t('requestRefund') }}
                 </button>
               </div>
             </div>

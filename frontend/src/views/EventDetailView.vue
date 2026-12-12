@@ -14,12 +14,14 @@ import {
 } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useCurrencyStore } from '../stores/currency'
+import { useI18n } from '../stores/i18n'
 import type { EventWithTiers, Order, PromoCode, TicketTier } from '../types'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
+const { t } = useI18n()
 
 const detail = ref<EventWithTiers | null>(null)
 const relatedEvents = ref<EventWithTiers[]>([])
@@ -262,7 +264,7 @@ onMounted(loadDetail)
                 @click="shareEvent"
               >
                 <Share class="h-4 w-4" />
-                <span>Share</span>
+                <span>{{ t('share') }}</span>
               </button>
             </div>
 
@@ -285,9 +287,9 @@ onMounted(loadDetail)
                 </div>
                 <div>
                   <p class="m-0 text-[13px] text-[#6f7287]">
-                    By <strong class="text-[15px] font-bold text-[#1e0a3c]">{{ detail.event.performer }}</strong>
+                    {{ t('byOrganizer') }} <strong class="text-[15px] font-bold text-[#1e0a3c]">{{ detail.event.performer }}</strong>
                   </p>
-                  <p class="mt-0.5 mb-0 text-[12px] text-[#6f7287]">Verified host · {{ detail.event.city }}</p>
+                  <p class="mt-0.5 mb-0 text-[12px] text-[#6f7287]">{{ t('verifiedHost') }} · {{ detail.event.city }}</p>
                 </div>
               </div>
               <button
@@ -300,13 +302,13 @@ onMounted(loadDetail)
                 "
                 @click="toggleFollow"
               >
-                {{ followingOrganizer ? 'Following' : 'Follow' }}
+                {{ followingOrganizer ? t('following') : t('follow') }}
               </button>
             </div>
 
             <!-- Date and time -->
             <section class="mt-10">
-              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Date and time</h2>
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">{{ t('dateAndTime') }}</h2>
               <div class="mt-3.5 flex items-center gap-3 text-[15px] font-medium text-[#39364f]">
                 <Calendar class="h-5 w-5 shrink-0 text-[#4b4d63]" />
                 <span>{{ formatEventDate(detail.event.eventTime) }}</span>
@@ -315,7 +317,7 @@ onMounted(loadDetail)
 
             <!-- Location -->
             <section class="mt-9 border-t border-[#eeedf2] pt-9">
-              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Location</h2>
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">{{ t('location') }}</h2>
               <div class="mt-3.5 flex items-start gap-3">
                 <Location class="mt-0.5 h-5 w-5 shrink-0 text-[#4b4d63]" />
                 <div>
@@ -327,26 +329,26 @@ onMounted(loadDetail)
 
             <!-- Good to know (Highlights + Refund Policy) -->
             <section class="mt-9 border-t border-[#eeedf2] pt-9">
-              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Good to know</h2>
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">{{ t('goodToKnow') }}</h2>
               <div class="mt-5 grid gap-6 sm:grid-cols-2">
                 <div>
-                  <h3 class="m-0 text-[15px] font-bold text-[#1e0a3c]">Highlights</h3>
+                  <h3 class="m-0 text-[15px] font-bold text-[#1e0a3c]">{{ t('highlights') }}</h3>
                   <ul class="m-0 mt-3 list-none space-y-2.5 p-0 text-[14px] text-[#39364f]">
                     <li class="flex items-center gap-2.5">
                       <Clock class="h-4 w-4 shrink-0 text-[#6f7287]" />
-                      <span>2 to 3 hours · Doors open 30 min prior</span>
+                      <span>{{ t('highlightDuration') }}</span>
                     </li>
                     <li class="flex items-center gap-2.5">
                       <Ticket class="h-4 w-4 shrink-0 text-[#6f7287]" />
-                      <span>In person · Instant mobile QR pass</span>
+                      <span>{{ t('highlightQr') }}</span>
                     </li>
                   </ul>
                 </div>
 
                 <div>
-                  <h3 class="m-0 text-[15px] font-bold text-[#1e0a3c]">Refund Policy</h3>
+                  <h3 class="m-0 text-[15px] font-bold text-[#1e0a3c]">{{ t('refundPolicy') }}</h3>
                   <p class="mt-3 mb-0 text-[14px] leading-relaxed text-[#39364f]">
-                    Full refunds are available anytime from your Ticket Wallet prior to gate check-in. Once scanned at entry, tickets are non-refundable.
+                    {{ t('refundPolicyDesc') }}
                   </p>
                 </div>
               </div>
@@ -354,7 +356,7 @@ onMounted(loadDetail)
 
             <!-- Promo Codes (only shown if active promos exist) -->
             <section v-if="promos.length" class="mt-9 border-t border-[#eeedf2] pt-9">
-              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Available offers</h2>
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">{{ t('availableOffers') }}</h2>
               <div class="mt-3.5 flex flex-wrap gap-2.5">
                 <button
                   v-for="promo in promos"
@@ -378,7 +380,7 @@ onMounted(loadDetail)
           <div class="lg:col-span-4">
             <div class="sticky top-24 rounded-[12px] border border-[#dbdae3] bg-white p-5 shadow-[0_2px_12px_rgba(30,10,60,0.06)]">
               <div class="flex items-baseline justify-between">
-                <span class="text-[16px] font-extrabold text-[#1e0a3c]">Tickets</span>
+                <span class="text-[16px] font-extrabold text-[#1e0a3c]">{{ t('ticketsLabel') }}</span>
                 <span class="text-[12px] font-semibold text-[#6f7287]">{{ currencyStore.activeCurrency }}</span>
               </div>
 
@@ -399,9 +401,9 @@ onMounted(loadDetail)
                     <div>
                       <p class="m-0 text-[14px] font-bold text-[#1e0a3c]">{{ tier.tierName }}</p>
                       <p class="mt-0.5 mb-0 text-[12px] text-[#6f7287]">
-                        Max {{ tier.limitPerUser }} ·
+                        {{ t('maxLabel') }} {{ tier.limitPerUser }} ·
                         <span :class="tier.stock === 0 ? 'font-semibold text-[#d1410c]' : ''">
-                          {{ tier.stock > 0 ? `${tier.stock} left` : 'Sold out (Waitlist)' }}
+                          {{ tier.stock > 0 ? `${tier.stock} ${t('leftLabel')}` : t('soldOutWaitlist') }}
                         </span>
                       </p>
                     </div>
@@ -414,7 +416,7 @@ onMounted(loadDetail)
 
               <template v-if="selectedTier">
                 <div class="mt-4 flex items-center justify-between border-t border-[#eeedf2] pt-4">
-                  <span class="text-[14px] font-semibold text-[#39364f]">Quantity</span>
+                  <span class="text-[14px] font-semibold text-[#39364f]">{{ t('quantityLabel') }}</span>
                   <div class="inline-flex items-center gap-2.5">
                     <button
                       type="button"
@@ -445,24 +447,24 @@ onMounted(loadDetail)
                     class="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-[#3659e3] hover:underline"
                     @click="showPromoInput = true"
                   >
-                    Enter promo code
+                    {{ t('enterPromo') }}
                   </button>
                   <input
                     v-else
                     v-model="promoCodeInput"
                     type="text"
-                    placeholder="Promo code"
+                    :placeholder="t('promoPlaceholder')"
                     class="h-9 w-full rounded-[6px] border border-[#dbdae3] px-3 text-[13px] text-[#1e0a3c] outline-none focus:border-[#3659e3]"
                   />
                 </div>
 
                 <div class="mt-4 space-y-1.5 border-t border-[#eeedf2] pt-4 text-[14px]">
                   <div v-if="estimatedDiscountCents > 0" class="flex justify-between text-emerald-700">
-                    <span>Discount</span>
+                    <span>{{ t('discountLabel') }}</span>
                     <span>-{{ currencyStore.formatUsdCents(estimatedDiscountCents) }}</span>
                   </div>
                   <div class="flex justify-between text-[16px] font-extrabold text-[#1e0a3c]">
-                    <span>Total</span>
+                    <span>{{ t('totalLabel') }}</span>
                     <span>{{ currencyStore.formatUsdCents(estimatedTotalCents) }}</span>
                   </div>
                   <p
@@ -479,12 +481,12 @@ onMounted(loadDetail)
                   class="mt-5 flex h-11 w-full cursor-pointer items-center justify-center rounded-[6px] border-0 bg-[#d1410c] text-[15px] font-bold text-white transition hover:bg-[#9f2c15] disabled:opacity-60"
                   @click="handleCheckout"
                 >
-                  <template v-if="submitting">Processing...</template>
-                  <template v-else-if="!auth.isLoggedIn">Get tickets</template>
+                  <template v-if="submitting">{{ t('processing') }}</template>
+                  <template v-else-if="!auth.isLoggedIn">{{ t('getTickets') }}</template>
                   <template v-else-if="selectedTier.stock > 0">
-                    Check out · {{ currencyStore.formatUsdCents(estimatedTotalCents) }}
+                    {{ t('checkOut') }} · {{ currencyStore.formatUsdCents(estimatedTotalCents) }}
                   </template>
-                  <template v-else>Join waitlist</template>
+                  <template v-else>{{ t('joinWaitlist') }}</template>
                 </button>
               </template>
             </div>
@@ -494,7 +496,7 @@ onMounted(loadDetail)
         <!-- You might also like... (Real related events from catalog) -->
         <section v-if="relatedEvents.length" class="mt-16 border-t border-[#eeedf2] pt-12">
           <h2 class="m-0 mb-6 text-[22px] font-extrabold tracking-[-0.02em] text-[#1e0a3c]">
-            You might also like...
+            {{ t('youMightLike') }}
           </h2>
           <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <article
@@ -518,7 +520,7 @@ onMounted(loadDetail)
                 {{ formatEventDate(item.event.eventTime) }}
               </p>
               <p class="m-0 text-[13px] font-bold text-[#1e0a3c]">
-                From {{ currencyStore.formatUsdCents(minPrice(item)) }}
+                {{ t('fromPrice') }} {{ currencyStore.formatUsdCents(minPrice(item)) }}
               </p>
             </article>
           </div>

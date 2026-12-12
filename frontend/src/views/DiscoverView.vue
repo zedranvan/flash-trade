@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Check, Close, TopRight } from '@element-plus/ico
 import { eventApi } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useCurrencyStore } from '../stores/currency'
+import { useI18n } from '../stores/i18n'
 import type { EventWithTiers } from '../types'
 
 const SAVED_KEY = 'flashtrade_saved_events'
@@ -14,6 +15,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
+const { locale, t } = useI18n()
 
 const events = ref<EventWithTiers[]>([])
 const cities = ref<string[]>([])
@@ -37,13 +39,13 @@ const activeCity = computed(() =>
   typeof route.query.city === 'string' ? route.query.city : ''
 )
 
-const timeTabs: Array<{ key: 'all' | 'today' | 'tomorrow' | 'week' | 'month'; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'today', label: 'Today' },
-  { key: 'tomorrow', label: 'Tomorrow' },
-  { key: 'week', label: 'This week' },
-  { key: 'month', label: 'This month' },
-]
+const timeTabs = computed<Array<{ key: 'all' | 'today' | 'tomorrow' | 'week' | 'month'; label: string }>>(() => [
+  { key: 'all', label: t('tabAll') },
+  { key: 'today', label: t('tabToday') },
+  { key: 'tomorrow', label: t('tabTomorrow') },
+  { key: 'week', label: t('tabWeek') },
+  { key: 'month', label: t('tabMonth') },
+])
 
 const categoryVisuals = [
   { key: 'concert', label: 'CONCERTS', image: '/posters/poster-jazz-club.jpg', tone: 'eb-tone-green' },
@@ -136,9 +138,9 @@ function formatCardDate(iso: string | null | undefined): string {
   const diffDays = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - startOfToday.getTime()) / 86_400_000)
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
 
-  if (diffDays === 0) return `Today • ${time}`
-  if (diffDays === 1) return `Tomorrow • ${time}`
-  const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+  if (diffDays === 0) return locale.value === 'zh' ? `今天 • ${time}` : `Today • ${time}`
+  if (diffDays === 1) return locale.value === 'zh' ? `明天 • ${time}` : `Tomorrow • ${time}`
+  const day = d.toLocaleDateString(locale.value === 'zh' ? 'zh-CN' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })
   return `${day} • ${time}`
 }
 
@@ -231,23 +233,23 @@ onMounted(fetchAll)
     <section class="relative overflow-hidden bg-[var(--eb-sunken)] pt-8 pb-9 sm:pt-12 sm:pb-11">
       <div class="eb-container relative z-10 flex items-center justify-between gap-6">
         <div class="max-w-3xl">
-          <h1 class="m-0 text-[34px] font-extrabold leading-[1.12] tracking-[-0.03em] text-black sm:text-[50px]">
-            <span class="eb-hero-reveal block">Find your next favorite thing</span>
-            <span class="eb-hero-reveal-delay mt-1 flex flex-wrap items-center gap-x-3">
-              <span>in</span>
+          <h1 class="m-0 text-[32px] font-extrabold leading-[1.14] tracking-[-0.03em] text-black sm:text-[50px]">
+            <span class="eb-hero-reveal block">{{ t('heroLine1') }}</span>
+            <span class="eb-hero-reveal-delay mt-1 flex flex-wrap items-center gap-x-2.5 sm:gap-x-3">
+              <span>{{ t('heroIn') }}</span>
               <el-dropdown trigger="click" @command="selectCity">
                 <button
                   type="button"
-                  class="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[34px] font-extrabold leading-[1.12] tracking-[-0.03em] text-[var(--eb-accent)] transition hover:opacity-90 sm:text-[50px]"
+                  class="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[32px] font-extrabold leading-[1.14] tracking-[-0.03em] text-[#ff5010] transition hover:opacity-90 sm:text-[50px]"
                 >
-                  <span>{{ activeCity || 'All Cities' }}</span>
+                  <span>{{ activeCity || t('allCities') }}</span>
                   <svg viewBox="0 0 24 24" class="mt-1 h-7 w-7 text-[#161719] sm:h-9 sm:w-9" fill="none" stroke="currentColor" stroke-width="2.6">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
                   </svg>
                 </button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="">All Cities</el-dropdown-item>
+                    <el-dropdown-item command="">{{ t('allCities') }}</el-dropdown-item>
                     <el-dropdown-item v-for="c in cities" :key="c" :command="c">
                       {{ c }}
                     </el-dropdown-item>
@@ -297,7 +299,7 @@ onMounted(fetchAll)
           class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#d1410c]/30 bg-[#fff2ee] px-3 text-[12px] font-bold capitalize text-[#d1410c] transition hover:bg-[#ffe4db]"
           @click="selectedCategory = 'all'"
         >
-          <span>Category: {{ selectedCategory }}</span>
+          <span>{{ t('categoryPrefix') }}: {{ selectedCategory }}</span>
           <Close class="h-3.5 w-3.5" />
         </button>
       </div>
@@ -317,14 +319,14 @@ onMounted(fetchAll)
         v-else-if="filteredEvents.length === 0"
         class="rounded-2xl bg-white py-14 text-center shadow-[0_1px_2px_rgba(25,22,19,0.04)]"
       >
-        <p class="m-0 text-base font-bold text-[#161719]">No events scheduled for this timeframe</p>
-        <p class="mt-1.5 mb-5 text-sm text-[#585163]">Switch back to All dates or clear your city filter to explore upcoming listings.</p>
+        <p class="m-0 text-base font-bold text-[#161719]">{{ t('noEventsTitle') }}</p>
+        <p class="mt-1.5 mb-5 text-sm text-[#585163]">{{ t('noEventsSub') }}</p>
         <button
           type="button"
           class="cursor-pointer rounded-full border-0 bg-[#161719] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2b2d31]"
           @click="selectedTime = 'all'; selectedCategory = 'all'; selectCity('')"
         >
-          Show all events
+          {{ t('showAllEvents') }}
         </button>
       </div>
 
@@ -354,13 +356,13 @@ onMounted(fetchAll)
               v-if="totalStock(item) === 0"
               class="absolute right-2.5 top-2.5 inline-flex h-[24px] items-center rounded-[4px] bg-[#ff5010] px-2 text-[11px] font-extrabold uppercase tracking-[0.04em] text-white"
             >
-              SOLD OUT
+              {{ t('soldOut') }}
             </span>
             <span
               v-else-if="totalStock(item) <= 20"
               class="absolute right-2.5 top-2.5 inline-flex h-[24px] items-center rounded-[4px] bg-[#ceff58] px-2 text-[11px] font-extrabold uppercase tracking-[0.04em] text-[#161719]"
             >
-              ALMOST FULL
+              {{ t('almostFull') }}
             </span>
           </div>
 
@@ -407,7 +409,7 @@ onMounted(fetchAll)
               {{ item.event.venueName }}
             </p>
             <p class="mt-2 mb-0 text-[14px] font-bold text-[#161719]">
-              From {{ currencyStore.formatUsdCents(minPrice(item)) }}
+              {{ t('fromPrice') }} {{ currencyStore.formatUsdCents(minPrice(item)) }}
             </p>
           </div>
         </article>
@@ -428,23 +430,23 @@ onMounted(fetchAll)
         <div class="flex flex-1 flex-col gap-6">
           <div class="flex flex-col gap-2.5">
             <span class="eb-organizer-eyebrow text-[13px] font-bold uppercase tracking-[0.07em]">
-              BECOME AN ORGANIZER
+              {{ t('becomeOrganizer') }}
             </span>
-            <h2 class="m-0 text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#161719] sm:text-[40px]">
-              Sell Tickets Where Audiences Already Buy Them
+            <h2 class="m-0 text-[28px] font-extrabold leading-[1.1] tracking-[-0.03em] text-[#161719] sm:text-[40px]">
+              {{ t('organizerHeading') }}
             </h2>
             <ul class="m-0 mt-2 flex list-none flex-col gap-2 p-0 text-[15px] leading-[1.45] text-[#161719]">
               <li class="flex items-center gap-3">
                 <Check class="h-4 w-4 shrink-0 text-[#161719]" />
-                <span>List your event in minutes and reach local audiences</span>
+                <span>{{ t('orgBullet1') }}</span>
               </li>
               <li class="flex items-center gap-3">
                 <Check class="h-4 w-4 shrink-0 text-[#161719]" />
-                <span>Sell across multiple currencies with instant promo codes</span>
+                <span>{{ t('orgBullet2') }}</span>
               </li>
               <li class="flex items-center gap-3">
                 <Check class="h-4 w-4 shrink-0 text-[#161719]" />
-                <span>Track sales, scan QR passes at the door, and manage refunds</span>
+                <span>{{ t('orgBullet3') }}</span>
               </li>
             </ul>
           </div>
@@ -455,14 +457,14 @@ onMounted(fetchAll)
               class="h-11 cursor-pointer rounded-full border-0 bg-[#161719] px-6 text-[14px] font-semibold text-white transition hover:bg-[#2b2d31]"
               @click="goOrganizer"
             >
-              {{ auth.isAdmin ? 'Open organizer console' : 'Create your event' }}
+              {{ auth.isAdmin ? t('openOrgConsole') : t('createYourEvent') }}
             </button>
             <button
               type="button"
               class="h-11 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-6 text-[14px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
               @click="router.push('/wallet')"
             >
-              View my tickets
+              {{ t('viewMyTickets') }}
             </button>
           </div>
         </div>
@@ -471,8 +473,8 @@ onMounted(fetchAll)
 
     <!-- What are you into? Ticket-Notched Vertical Category Cards -->
     <section class="eb-container py-12">
-      <h2 class="m-0 mb-7 text-[28px] font-extrabold leading-[1.1] tracking-[-0.025em] text-black sm:text-[34px]">
-        What are you into?
+      <h2 class="m-0 mb-7 text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-black sm:text-[34px]">
+        {{ t('whatAreYouInto') }}
       </h2>
       <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <button
@@ -489,7 +491,7 @@ onMounted(fetchAll)
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
             <div class="absolute bottom-5 left-4 right-3 z-10 flex flex-col uppercase text-white">
-              <span class="text-[11px] font-extrabold leading-[1.3] tracking-[0.06em] opacity-95">FOR</span>
+              <span class="text-[11px] font-extrabold leading-[1.3] tracking-[0.06em] opacity-95">{{ t('forPrefix') }}</span>
               <span class="text-[19px] font-extrabold leading-[1.05] tracking-[-0.02em]">{{ cat.label }}</span>
             </div>
           </div>
@@ -500,8 +502,8 @@ onMounted(fetchAll)
     <!-- Top Destinations Horizontal Carousel -->
     <section v-if="destinationCards.length" class="eb-container py-8 pb-14">
       <div class="mb-6 flex items-center justify-between gap-4">
-        <h2 class="m-0 text-[28px] font-extrabold leading-[1.1] tracking-[-0.025em] text-[#161719] sm:text-[34px]">
-          Top destinations
+        <h2 class="m-0 text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-[#161719] sm:text-[34px]">
+          {{ t('topDestinations') }}
         </h2>
         <div class="hidden items-center gap-2.5 sm:flex">
           <button
@@ -547,8 +549,8 @@ onMounted(fetchAll)
     <!-- Popular Cities Sunken Band -->
     <section v-if="cities.length" class="bg-[var(--eb-sunken)] py-12">
       <div class="eb-container">
-        <h2 class="m-0 mb-5 text-[22px] font-extrabold tracking-[-0.02em] text-[#1e0a3c]">Popular cities</h2>
-        <div class="flex flex-wrap gap-3.5">
+        <h2 class="m-0 mb-5 text-[22px] font-extrabold tracking-[-0.02em] text-[#1e0a3c]">{{ t('popularCities') }}</h2>
+        <div class="flex flex-wrap gap-3">
           <button
             v-for="c in cities"
             :key="c"
@@ -556,7 +558,7 @@ onMounted(fetchAll)
             class="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-0 bg-white px-4 text-[14px] font-bold text-black transition hover:bg-[#e8e5dc]"
             @click="selectCity(c)"
           >
-            <span>Things to do in {{ c }}</span>
+            <span>{{ t('thingsToDoIn') }} {{ c }}</span>
             <TopRight class="h-3.5 w-3.5 text-[#6f7287]" />
           </button>
         </div>

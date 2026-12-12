@@ -5,11 +5,13 @@ import { ArrowDown, Check, Location, Search, User as UserIcon } from '@element-p
 import { eventApi } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useCurrencyStore } from '../stores/currency'
+import { useI18n } from '../stores/i18n'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
+const { t } = useI18n()
 
 const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
 const city = ref(typeof route.query.city === 'string' ? route.query.city : '')
@@ -17,13 +19,13 @@ const cities = ref<string[]>([])
 const scrolled = ref(false)
 
 const CURRENCY_LABELS: Record<string, string> = {
-  USD: 'USD · $',
-  CNY: 'CNY · ¥',
-  HKD: 'HKD · HK$',
-  JPY: 'JPY · ¥',
-  EUR: 'EUR · €',
-  SGD: 'SGD · S$',
-  GBP: 'GBP · £',
+  USD: 'USD · $ (EN)',
+  CNY: 'CNY · ¥ (中文)',
+  HKD: 'HKD · HK$ (中文)',
+  JPY: 'JPY · ¥ (EN)',
+  EUR: 'EUR · € (EN)',
+  SGD: 'SGD · S$ (EN)',
+  GBP: 'GBP · £ (EN)',
 }
 
 const isHeroBlended = computed(() => route.name === 'discover' && !scrolled.value)
@@ -79,22 +81,23 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- Solid hex backgrounds (no color-mix) for full compatibility with older Android OEM browsers -->
   <header
-    class="sticky top-0 z-40 transition-colors duration-200"
+    class="sticky top-0 z-40 w-full transition-colors duration-200"
     :class="
       isHeroBlended
-        ? 'bg-[var(--eb-sunken)]'
-        : 'bg-[var(--eb-bg)]/95 shadow-[0_1px_0_rgba(22,23,25,0.08)] backdrop-blur-md'
+        ? 'bg-[#eceae3]'
+        : 'border-b border-[#e2ded5] bg-[#f5f5f0]'
     "
   >
-    <div class="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-5 lg:px-10">
-      <div class="flex min-w-0 flex-1 items-center gap-5">
+    <div class="mx-auto flex h-[62px] max-w-[1440px] items-center justify-between gap-2 px-4 sm:h-[74px] sm:gap-4 sm:px-6 lg:px-10">
+      <div class="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
         <button
           type="button"
-          class="flex shrink-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[22px] font-extrabold tracking-[-0.04em] text-[var(--eb-accent)]"
+          class="flex shrink-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[19px] font-extrabold tracking-[-0.04em] text-[#ff5010] sm:text-[22px]"
           @click="goHome"
         >
-          <svg viewBox="0 0 24 24" class="h-6 w-6 shrink-0" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true">
             <path
               d="M5 17.5 C7.2 9.5 11.4 7.4 13.4 11 C15 13.8 11.2 15.8 14 18.2 C16.3 20.1 19.2 14.2 20.8 8.2"
               fill="none"
@@ -106,6 +109,7 @@ onUnmounted(() => {
           <span>flashtrade</span>
         </button>
 
+        <!-- Desktop Search Capsule -->
         <form
           class="eb-search-pill hidden max-w-[540px] flex-1 items-center pl-4 pr-1.5 md:flex"
           @submit.prevent="submitSearch"
@@ -114,26 +118,25 @@ onUnmounted(() => {
           <input
             v-model="keyword"
             type="text"
-            placeholder="Search events"
-            class="min-w-0 flex-1 border-0 bg-transparent text-[14px] font-medium text-[var(--eb-ink)] outline-none placeholder:font-normal placeholder:text-[#6f7287]"
+            :placeholder="t('searchPlaceholder')"
+            class="min-w-0 flex-1 border-0 bg-transparent text-[14px] font-medium text-[#161719] outline-none placeholder:font-normal placeholder:text-[#6f7287]"
           />
           <span class="mx-3 h-5 w-px bg-[#e2ded5]" />
 
-          <!-- Custom styled City Popover (no ugly native OS <select>) -->
           <el-dropdown trigger="click" placement="bottom-start" @command="handleCitySelect">
             <button
               type="button"
-              class="inline-flex h-9 max-w-[155px] cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-2 text-[14px] font-medium text-[var(--eb-ink)] transition hover:bg-black/[0.04]"
+              class="inline-flex h-9 max-w-[155px] cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-2 text-[14px] font-medium text-[#161719] transition hover:bg-[#f5f5f0]"
             >
               <Location class="h-4 w-4 shrink-0 text-[#4b4d63]" />
-              <span class="truncate">{{ city || 'All Cities' }}</span>
+              <span class="truncate">{{ city || t('allCities') }}</span>
               <ArrowDown class="h-3.5 w-3.5 shrink-0 text-[#6f7287]" />
             </button>
             <template #dropdown>
               <el-dropdown-menu class="min-w-[175px]">
                 <el-dropdown-item command="">
                   <div class="flex w-full items-center justify-between gap-4">
-                    <span :class="!city ? 'font-bold text-[#d1410c]' : ''">All Cities</span>
+                    <span :class="!city ? 'font-bold text-[#d1410c]' : ''">{{ t('allCities') }}</span>
                     <Check v-if="!city" class="h-3.5 w-3.5 text-[#d1410c]" />
                   </div>
                 </el-dropdown-item>
@@ -149,7 +152,7 @@ onUnmounted(() => {
 
           <button
             type="submit"
-            aria-label="Search events"
+            :aria-label="t('searchPlaceholder')"
             class="ml-1.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-[#161719] text-white transition hover:bg-[#2b2d31]"
           >
             <Search class="h-4 w-4" />
@@ -157,13 +160,12 @@ onUnmounted(() => {
         </form>
       </div>
 
+      <!-- Compact Responsive Right Nav (never wraps on 360px phones) -->
       <nav class="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <!-- Custom styled Currency Popover (no ugly native OS <select>) -->
         <el-dropdown trigger="click" placement="bottom-end" @command="currencyStore.setCurrency">
           <button
             type="button"
-            title="Display & checkout currency"
-            class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-white/95 px-3 text-[13px] font-bold text-[#161719] shadow-xs transition hover:border-black/25 hover:bg-white"
+            class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#d5d2c8] bg-white px-2.5 text-[12px] font-bold text-[#161719] transition hover:border-[#9e9b91] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-[13px]"
           >
             <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 shrink-0 text-[#585163]" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="9" />
@@ -173,7 +175,7 @@ onUnmounted(() => {
             <ArrowDown class="h-3 w-3 text-[#6f7287]" />
           </button>
           <template #dropdown>
-            <el-dropdown-menu class="min-w-[140px]">
+            <el-dropdown-menu class="min-w-[165px]">
               <el-dropdown-item v-for="r in currencyStore.rates" :key="r.currency" :command="r.currency">
                 <div class="flex w-full items-center justify-between gap-4">
                   <span :class="currencyStore.activeCurrency === r.currency ? 'font-bold text-[#d1410c]' : ''">
@@ -188,50 +190,52 @@ onUnmounted(() => {
 
         <router-link
           to="/"
-          class="hidden h-10 items-center rounded-full px-3.5 text-[14px] font-semibold text-[#161719] transition hover:bg-[#191613]/[0.06] lg:inline-flex"
+          class="hidden h-10 items-center whitespace-nowrap rounded-full px-3 text-[14px] font-semibold text-[#161719] transition hover:bg-[#e3e0d7] lg:inline-flex"
         >
-          Find events
+          {{ t('findEvents') }}
         </router-link>
 
         <router-link
           to="/wallet"
-          class="inline-flex h-10 items-center rounded-full px-3.5 text-[14px] font-semibold text-[#161719] transition hover:bg-[#191613]/[0.06]"
+          class="inline-flex h-8 items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e3e0d7] sm:h-10 sm:px-3.5 sm:text-[14px]"
         >
-          Find my tickets
+          <span class="sm:hidden">{{ t('ticketsShort') }}</span>
+          <span class="hidden sm:inline">{{ t('findMyTickets') }}</span>
         </router-link>
 
         <button
           v-if="auth.isAdmin"
           type="button"
-          class="ml-1 inline-flex h-10 cursor-pointer items-center rounded-[4px] border-0 bg-[var(--eb-cta)] px-4 text-[14px] font-semibold text-white transition hover:bg-[var(--eb-cta-hover)]"
+          class="ml-0.5 hidden h-10 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 bg-[#d1410c] px-4 text-[14px] font-semibold text-white transition hover:bg-[#9f2c15] sm:inline-flex"
           @click="router.push('/admin')"
         >
-          Organizer console
+          {{ t('organizerConsole') }}
         </button>
         <button
           v-else
           type="button"
-          class="ml-1 hidden h-10 cursor-pointer items-center rounded-[4px] border-0 bg-[var(--eb-cta)] px-4 text-[14px] font-semibold text-white transition hover:bg-[var(--eb-cta-hover)] sm:inline-flex"
+          class="ml-0.5 hidden h-10 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 bg-[#d1410c] px-4 text-[14px] font-semibold text-white transition hover:bg-[#9f2c15] sm:inline-flex"
           @click="router.push('/organizer')"
         >
-          Create events
+          {{ t('createEvents') }}
         </button>
 
         <template v-if="auth.isLoggedIn">
           <el-dropdown trigger="click">
             <button
               type="button"
-              class="ml-1 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-white/95 px-3.5 text-[14px] font-semibold text-[#161719] transition hover:bg-white"
+              class="ml-0.5 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#d5d2c8] bg-white px-2.5 text-[13px] font-semibold text-[#161719] sm:h-10 sm:px-3.5 sm:text-[14px]"
             >
-              <UserIcon class="h-4 w-4 text-[#4b4d63]" />
-              <span class="max-w-24 truncate">{{ auth.user?.displayName }}</span>
+              <UserIcon class="h-4 w-4 shrink-0 text-[#4b4d63]" />
+              <span class="hidden max-w-24 truncate sm:inline">{{ auth.user?.displayName }}</span>
             </button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>{{ auth.user?.username }}</el-dropdown-item>
-                <el-dropdown-item divided @click="router.push('/wallet')">My Tickets &amp; Orders</el-dropdown-item>
-                <el-dropdown-item v-if="auth.isAdmin" @click="router.push('/admin')">Organizer Console</el-dropdown-item>
-                <el-dropdown-item divided @click="auth.logout()">Sign out</el-dropdown-item>
+                <el-dropdown-item divided @click="router.push('/wallet')">{{ t('myTicketsOrders') }}</el-dropdown-item>
+                <el-dropdown-item v-if="auth.isAdmin" @click="router.push('/admin')">{{ t('organizerConsole') }}</el-dropdown-item>
+                <el-dropdown-item v-else @click="router.push('/organizer')">{{ t('createEvents') }}</el-dropdown-item>
+                <el-dropdown-item divided @click="auth.logout()">{{ t('signOut') }}</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -240,12 +244,35 @@ onUnmounted(() => {
         <button
           v-else
           type="button"
-          class="inline-flex h-10 cursor-pointer items-center rounded-full border-0 bg-transparent px-3.5 text-[14px] font-semibold text-[#161719] transition hover:bg-[#191613]/[0.06]"
+          class="inline-flex h-8 cursor-pointer items-center whitespace-nowrap rounded-full border-0 bg-[#161719] px-3 text-[12px] font-semibold text-white transition hover:bg-[#2b2d31] sm:h-10 sm:bg-transparent sm:px-3.5 sm:text-[14px] sm:text-[#161719] sm:hover:bg-[#e3e0d7]"
           @click="router.push('/auth')"
         >
-          Sign in
+          {{ t('signIn') }}
         </button>
       </nav>
+    </div>
+
+    <!-- Mobile Search Row (visible cleanly on phones < 768px) -->
+    <div class="px-4 pb-3 md:hidden">
+      <form
+        class="flex h-11 w-full items-center rounded-full border border-[#d5d2c8] bg-white pl-3.5 pr-1.5 shadow-xs"
+        @submit.prevent="submitSearch"
+      >
+        <Search class="mr-2 h-4 w-4 shrink-0 text-[#4b4d63]" />
+        <input
+          v-model="keyword"
+          type="text"
+          :placeholder="t('searchPlaceholder')"
+          class="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[#161719] outline-none placeholder:text-[#6f7287]"
+        />
+        <button
+          type="submit"
+          :aria-label="t('searchPlaceholder')"
+          class="ml-1.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-[#161719] text-white"
+        >
+          <Search class="h-3.5 w-3.5" />
+        </button>
+      </form>
     </div>
   </header>
 </template>

@@ -42,6 +42,8 @@ html,
 body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  overflow-x: hidden;
   background-color: var(--eb-bg);
   color: var(--eb-ink);
   font-family: var(--eb-font-sans);

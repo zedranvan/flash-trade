@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useI18n } from '../stores/i18n'
 
 const router = useRouter()
 const auth = useAuthStore()
+const { t } = useI18n()
 
 function openOrganizer() {
   if (auth.isAdmin) {
@@ -32,18 +34,18 @@ function openOrganizer() {
             <span>flashtrade</span>
           </div>
           <p class="m-0 max-w-md text-[13px] leading-relaxed text-[#585163]">
-            Discover live concerts, festivals, theater, exhibitions, and local experiences across major cities with instant mobile QR passes.
+            {{ t('footerDesc') }}
           </p>
         </div>
 
         <div>
-          <h3 class="m-0 text-[12px] font-bold uppercase tracking-[0.06em] text-[#585163]">Explore</h3>
+          <h3 class="m-0 text-[12px] font-bold uppercase tracking-[0.06em] text-[#585163]">{{ t('exploreTitle') }}</h3>
           <ul class="m-0 mt-3 list-none space-y-2 p-0 text-[14px] font-medium">
             <li>
-              <router-link to="/" class="transition hover:text-[var(--eb-cta)]">Find events</router-link>
+              <router-link to="/" class="transition hover:text-[var(--eb-cta)]">{{ t('findEvents') }}</router-link>
             </li>
             <li>
-              <router-link to="/wallet" class="transition hover:text-[var(--eb-cta)]">My tickets &amp; orders</router-link>
+              <router-link to="/wallet" class="transition hover:text-[var(--eb-cta)]">{{ t('myTicketsOrders') }}</router-link>
             </li>
             <li>
               <button
@@ -51,18 +53,18 @@ function openOrganizer() {
                 class="cursor-pointer border-0 bg-transparent p-0 text-[14px] font-medium text-[#161719] transition hover:text-[var(--eb-cta)]"
                 @click="openOrganizer"
               >
-                Organizer console
+                {{ t('organizerConsole') }}
               </button>
             </li>
           </ul>
         </div>
 
         <div>
-          <h3 class="m-0 text-[12px] font-bold uppercase tracking-[0.06em] text-[#585163]">For Organizers</h3>
+          <h3 class="m-0 text-[12px] font-bold uppercase tracking-[0.06em] text-[#585163]">{{ t('forOrganizersTitle') }}</h3>
           <ul class="m-0 mt-3 list-none space-y-2 p-0 text-[13px] text-[#585163]">
-            <li>Multi-Currency Settlement</li>
-            <li>Mobile QR Gate Check-In</li>
-            <li>Instant Waitlist &amp; Refunds</li>
+            <li>{{ t('orgFeature1') }}</li>
+            <li>{{ t('orgFeature2') }}</li>
+            <li>{{ t('orgFeature3') }}</li>
           </ul>
         </div>
       </div>
