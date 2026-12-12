@@ -21,6 +21,16 @@ const router = createRouter({
       component: () => import('../views/WalletView.vue'),
     },
     {
+      path: '/auth',
+      name: 'auth',
+      component: () => import('../views/AuthView.vue'),
+    },
+    {
+      path: '/organizer',
+      name: 'organizer',
+      component: () => import('../views/OrganizerLandingView.vue'),
+    },
+    {
       path: '/admin',
       name: 'admin',
       meta: { requiresAdmin: true },
@@ -35,7 +45,7 @@ router.beforeEach(async (to) => {
     await auth.bootstrap()
   }
   if (to.meta.requiresAdmin && !auth.isAdmin) {
-    return { name: 'discover' }
+    return { name: 'auth', query: { redirect: '/admin' } }
   }
   return true
 })

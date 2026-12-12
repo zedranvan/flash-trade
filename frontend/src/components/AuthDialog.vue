@@ -106,24 +106,15 @@ async function quickLogin(username: string, password: string) {
       </button>
     </form>
 
-    <div class="mt-6 border-t border-[#eeebe3] pt-4">
-      <p class="mt-0 mb-2.5 text-[12px] font-semibold text-[#6f7287]">Quick demo access</p>
-      <div class="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          class="h-9 cursor-pointer rounded-full border border-[#e2ded5] bg-white px-3 text-[12px] font-bold text-[#161719] transition hover:bg-[#f5f5f0]"
-          @click="quickLogin('alice', 'alice123')"
-        >
-          Attendee (alice)
-        </button>
-        <button
-          type="button"
-          class="h-9 cursor-pointer rounded-full border border-[#ff5010]/30 bg-[#fff2ee] px-3 text-[12px] font-bold text-[#d1410c] transition hover:bg-[#ffe4db]"
-          @click="quickLogin('admin', 'admin123')"
-        >
-          Organizer (admin)
-        </button>
-      </div>
+    <div class="mt-6 border-t border-[#eeebe3] pt-4 text-center">
+      <p class="mt-0 mb-2.5 text-[12px] text-[#6f7287]">Want to try checkout right away?</p>
+      <button
+        type="button"
+        class="h-9 w-full cursor-pointer rounded-full border border-[#e2ded5] bg-white px-4 text-[12px] font-bold text-[#161719] transition hover:bg-[#f5f5f0]"
+        @click="quickLogin('alice', 'alice123')"
+      >
+        Continue with demo attendee account (alice)
+      </button>
     </div>
   </el-dialog>
 </template>

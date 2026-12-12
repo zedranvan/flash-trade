@@ -172,8 +172,7 @@ function goOrganizer() {
   if (auth.isAdmin) {
     router.push('/admin')
   } else {
-    auth.openAuthDialog()
-    ElMessage.info('Sign in with admin / admin123 to open the Organizer Console')
+    router.push('/organizer')
   }
 }
 
@@ -434,7 +433,6 @@ onMounted(fetchAll)
               :alt="cat.label"
               class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
-            <span class="absolute right-3.5 top-3 z-10 text-[13px] font-black tracking-tight text-white/95">F</span>
             <div class="absolute bottom-5 left-4 right-3 z-10 flex flex-col uppercase text-white">
               <span class="text-[11px] font-extrabold leading-[1.3] tracking-[0.06em] opacity-95">FOR</span>
               <span class="text-[19px] font-extrabold leading-[1.05] tracking-[-0.02em]">{{ cat.label }}</span>
