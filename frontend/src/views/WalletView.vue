@@ -173,7 +173,7 @@ onUnmounted(() => {
         </div>
         <h2 class="mt-4 mb-0 text-[20px] font-extrabold text-[#161719]">Sign in to view your passes</h2>
         <p class="mt-2 mb-6 text-[14px] text-[#585163]">
-          Use demo accounts <strong>alice / alice123</strong> or <strong>admin / admin123</strong>.
+          Sign in to access your mobile QR passes, active reservations, and waitlist status.
         </p>
         <button
           type="button"

@@ -36,17 +36,6 @@ async function handleSubmit() {
     ElMessage.error(err instanceof Error ? err.message : 'Authentication failed')
   }
 }
-
-async function demoAttendeeLogin() {
-  try {
-    await auth.login('alice', 'alice123')
-    ElMessage.success('Signed in as Alice')
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-    router.push(redirect)
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Sign in failed')
-  }
-}
 </script>
 
 <template>
@@ -146,14 +135,6 @@ async function demoAttendeeLogin() {
           @click="mode = mode === 'login' ? 'register' : 'login'"
         >
           {{ mode === 'login' ? 'Create a new account' : 'Already have an account? Sign in' }}
-        </button>
-
-        <button
-          type="button"
-          class="flex h-11 w-full cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-[#fafaf8] text-[13px] font-semibold text-[#39364f] transition hover:bg-[#f0efe9]"
-          @click="demoAttendeeLogin"
-        >
-          Try instant demo attendee (alice)
         </button>
       </div>
 

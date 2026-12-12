@@ -32,7 +32,7 @@ function openOrganizer() {
             <span>flashtrade</span>
           </div>
           <p class="m-0 max-w-md text-[13px] leading-relaxed text-[#585163]">
-            High-reliability multi-currency ticketing &amp; live event commerce platform powered by atomic inventory locking, real-time FX snapshots, and QR gate verification.
+            Discover live concerts, festivals, theater, exhibitions, and local experiences across major cities with instant mobile QR passes.
           </p>
         </div>
 
@@ -58,18 +58,18 @@ function openOrganizer() {
         </div>
 
         <div>
-          <h3 class="m-0 text-[12px] font-bold uppercase tracking-[0.06em] text-[#585163]">Engineering</h3>
+          <h3 class="m-0 text-[12px] font-bold uppercase tracking-[0.06em] text-[#585163]">For Organizers</h3>
           <ul class="m-0 mt-3 list-none space-y-2 p-0 text-[13px] text-[#585163]">
-            <li>Spring Boot 3.4 · Java 21 · MyBatis</li>
-            <li>PostgreSQL 16 · Flyway · Redis 7</li>
-            <li>Multi-Currency FX · Atomic Inventory</li>
+            <li>Multi-Currency Settlement</li>
+            <li>Mobile QR Gate Check-In</li>
+            <li>Instant Waitlist &amp; Refunds</li>
           </ul>
         </div>
       </div>
 
       <div class="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-black/[0.07] pt-6 text-[12px] text-[#585163]">
-        <span>© 2026 FlashTrade Ticketing Platform</span>
-        <span>Demo accounts: alice / alice123 · admin / admin123</span>
+        <span>© 2026 FlashTrade</span>
+        <span>Terms · Privacy · Help Center</span>
       </div>
     </div>
   </footer>

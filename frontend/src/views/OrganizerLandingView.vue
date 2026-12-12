@@ -108,7 +108,7 @@ function handleStartCreating() {
           All the Organizer Tools You Need to Manage Your Event
         </h2>
         <p class="mt-3 mb-0 text-[15px] leading-relaxed text-[#585163]">
-          Built as a resilient Spring Boot + PostgreSQL modular monolith—zero bloated middleware, complete transactional safety from checkout to check-in.
+          Everything you need to publish events, sell globally across currencies, scan guests in at the door, and reconcile payouts without spreadsheets.
         </p>
       </div>
 

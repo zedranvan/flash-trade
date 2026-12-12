@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, Calendar, Location, Promotion, Ticket } from '@element-plus/icons-vue'
+import { Calendar, Clock, Location, Share, Ticket } from '@element-plus/icons-vue'
 import {
   eventApi,
   formatEventDate,
@@ -22,15 +22,18 @@ const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
 
 const detail = ref<EventWithTiers | null>(null)
+const relatedEvents = ref<EventWithTiers[]>([])
 const promos = ref<PromoCode[]>([])
 const loading = ref(true)
 const selectedTierId = ref<number | null>(null)
 const quantity = ref(1)
 const promoCodeInput = ref('')
+const showPromoInput = ref(false)
 const submitting = ref(false)
 const createdOrder = ref<Order | null>(null)
 const orderDialogVisible = ref(false)
 const paying = ref(false)
+const followingOrganizer = ref(false)
 
 const selectedTier = computed<TicketTier | undefined>(() =>
   detail.value?.tiers.find((t) => t.id === selectedTierId.value)
@@ -61,26 +64,55 @@ const estimatedDiscountCents = computed(() => {
 
 const estimatedTotalCents = computed(() => Math.max(0, rawSubtotalCents.value - estimatedDiscountCents.value))
 
+const organizerInitials = computed(() => {
+  const name = detail.value?.event.performer || 'FT'
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('')
+})
+
+const longDateEyebrow = computed(() => {
+  const iso = detail.value?.event.eventTime
+  if (!iso) return 'Upcoming Event'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+})
+
 async function loadDetail() {
   loading.value = true
   try {
     const id = Number(route.params.id)
-    const [ev, promoList] = await Promise.all([
+    const [ev, promoList, allEvents] = await Promise.all([
       eventApi.detail(id),
       promoApi.list().catch(() => [] as PromoCode[]),
+      eventApi.list().catch(() => [] as EventWithTiers[]),
     ])
     detail.value = ev
     promos.value = promoList.filter((p) => p.active)
+    relatedEvents.value = allEvents.filter((x) => x.event.id !== id).slice(0, 4)
     if (ev.tiers.length) {
       const available = ev.tiers.find((t) => t.stock > 0) || ev.tiers[0]
       selectedTierId.value = available.id
       quantity.value = 1
     }
+    const followKey = `flashtrade_follow_${ev.event.performer || ev.event.id}`
+    followingOrganizer.value = localStorage.getItem(followKey) === '1'
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Failed to load event')
+    ElMessage.error(err instanceof Error ? err.message : 'Unable to load event')
   } finally {
     loading.value = false
   }
+}
+
+function toggleFollow() {
+  if (!detail.value) return
+  followingOrganizer.value = !followingOrganizer.value
+  const followKey = `flashtrade_follow_${detail.value.event.performer || detail.value.event.id}`
+  localStorage.setItem(followKey, followingOrganizer.value ? '1' : '0')
+  ElMessage.success(followingOrganizer.value ? `Following ${detail.value.event.performer}` : 'Unfollowed')
 }
 
 function selectTier(tier: TicketTier) {
@@ -95,8 +127,18 @@ function adjustQuantity(delta: number) {
 }
 
 function applyPromo(code: string) {
+  showPromoInput.value = true
   promoCodeInput.value = code
-  ElMessage.success(`Applied promo code ${code}`)
+  ElMessage.success(`Promo code ${code} applied`)
+}
+
+async function shareEvent() {
+  try {
+    await navigator.clipboard.writeText(window.location.href)
+    ElMessage.success('Event link copied')
+  } catch {
+    ElMessage.info(window.location.href)
+  }
 }
 
 async function handleCheckout() {
@@ -120,11 +162,11 @@ async function handleCheckout() {
       await loadDetail()
     } else {
       await waitlistApi.join(selectedTier.value.id, quantity.value)
-      ElMessage.success('Added to waitlist. Tickets will auto-allocate when stock opens.')
+      ElMessage.success('You are on the waitlist. We will reserve tickets automatically if spots open.')
       router.push('/wallet')
     }
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Unable to submit order')
+    ElMessage.error(err instanceof Error ? err.message : 'Checkout failed')
   } finally {
     submitting.value = false
   }
@@ -135,7 +177,7 @@ async function payNowFromModal() {
   paying.value = true
   try {
     await orderApi.pay(createdOrder.value.id)
-    ElMessage.success('Payment confirmed! Your e-tickets have been issued.')
+    ElMessage.success('Order confirmed! Your mobile tickets are ready.')
     orderDialogVisible.value = false
     router.push('/wallet')
   } catch (err) {
@@ -145,298 +187,366 @@ async function payNowFromModal() {
   }
 }
 
+function minPrice(item: EventWithTiers): number {
+  if (!item.tiers.length) return 0
+  return Math.min(...item.tiers.map((t) => t.priceCents))
+}
+
+watch(() => route.params.id, loadDetail)
 onMounted(loadDetail)
 </script>
 
 <template>
-  <div class="bg-[var(--eb-bg)] pb-16">
-    <!-- Top Editorial Media Stage -->
-    <div class="bg-[var(--eb-sunken)] pt-5 pb-10">
-      <div class="eb-container">
-        <button
-          type="button"
-          class="mb-5 inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] font-semibold text-[#585163] transition hover:text-[#161719]"
-          @click="router.push('/')"
-        >
-          <ArrowLeft class="h-4 w-4" />
-          <span>Back to events</span>
-        </button>
+  <!-- Pure White Editorial Canvas matching Eventbrite Event Detail (FoodieLand) -->
+  <div class="min-h-screen bg-white text-[#1e0a3c]">
+    <div v-if="loading" class="mx-auto max-w-[1120px] px-6 py-10">
+      <el-skeleton animated>
+        <template #template>
+          <el-skeleton-item variant="image" style="width: 100%; height: 420px; border-radius: 16px" />
+          <el-skeleton-item variant="h1" style="width: 60%; margin-top: 28px" />
+          <el-skeleton-item variant="text" style="width: 40%; margin-top: 12px" />
+        </template>
+      </el-skeleton>
+    </div>
 
-        <div v-if="loading">
-          <el-skeleton animated>
-            <template #template>
-              <el-skeleton-item variant="image" style="width: 100%; height: 360px; border-radius: 16px" />
-            </template>
-          </el-skeleton>
-        </div>
+    <div v-else-if="!detail" class="mx-auto max-w-[1120px] px-6 py-20 text-center">
+      <h1 class="text-2xl font-extrabold text-[#161719]">Event not found</h1>
+      <button
+        type="button"
+        class="mt-5 h-10 cursor-pointer rounded-full border-0 bg-[#161719] px-6 text-sm font-semibold text-white"
+        @click="router.push('/')"
+      >
+        Back to events
+      </button>
+    </div>
 
-        <div
-          v-else-if="detail"
-          class="relative overflow-hidden rounded-[16px] bg-[#161719] shadow-[0_12px_32px_rgba(25,22,19,0.12)]"
-        >
+    <template v-else>
+      <!-- Ambient Blurred-Backdrop Hero Media Frame (Zero floating pills on image) -->
+      <div class="mx-auto max-w-[1180px] px-4 pt-6 sm:px-6">
+        <div class="relative flex items-center justify-center overflow-hidden rounded-[20px] bg-[#1e0a3c]">
+          <img
+            v-if="detail.event.imageUrl"
+            :src="detail.event.imageUrl"
+            alt=""
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl"
+          />
           <img
             v-if="detail.event.imageUrl"
             :src="detail.event.imageUrl"
             :alt="detail.event.title"
-            class="h-[260px] w-full object-cover sm:h-[390px]"
+            class="relative z-10 max-h-[440px] w-full max-w-[920px] object-cover sm:aspect-[2/1]"
           />
           <div
             v-else
-            class="flex h-[260px] w-full items-end p-8 text-white"
+            class="relative z-10 flex h-[320px] w-full items-center justify-center text-white"
             :style="{ background: detail.event.accentColor || '#3a3247' }"
           >
-            <span class="text-2xl font-extrabold">{{ detail.event.performer }}</span>
-          </div>
-          <div class="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/55 to-transparent" />
-          <div class="absolute bottom-5 left-6 flex flex-wrap items-center gap-2">
-            <span class="rounded-[4px] bg-[#ff5010] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white">
-              {{ detail.event.eventType || 'LIVE EVENT' }}
-            </span>
-            <span
-              v-if="detail.event.city"
-              class="rounded-[4px] bg-black/60 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.04em] text-white backdrop-blur-sm"
-            >
-              {{ detail.event.city }}
-            </span>
+            <span class="text-3xl font-extrabold">{{ detail.event.performer }}</span>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="eb-container pt-9">
-      <el-empty v-if="!loading && !detail" description="Event not found" />
+      <!-- Main Editorial 2-Column Layout (Pure Typography, Zero Bento Box Clutter) -->
+      <div class="mx-auto max-w-[1120px] px-5 pt-10 pb-16 sm:px-6">
+        <div class="grid gap-12 lg:grid-cols-12">
+          <!-- Left 8 Cols -->
+          <div class="lg:col-span-8">
+            <div class="flex items-center justify-between gap-4">
+              <p class="m-0 text-[15px] font-bold text-[#39364f]">
+                {{ longDateEyebrow }}
+              </p>
+              <button
+                type="button"
+                class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#dbdae3] bg-white px-3.5 text-[13px] font-semibold text-[#161719] transition hover:bg-[#f8f7fa]"
+                @click="shareEvent"
+              >
+                <Share class="h-4 w-4" />
+                <span>Share</span>
+              </button>
+            </div>
 
-      <div v-else-if="detail" class="grid gap-10 lg:grid-cols-12">
-        <!-- Left 7 cols: Event Story & Metadata -->
-        <div class="space-y-8 lg:col-span-7">
-          <div>
-            <p v-if="detail.event.performer" class="m-0 text-[14px] font-bold text-[#d1410c]">
-              Presented by {{ detail.event.performer }}
-            </p>
-            <h1 class="mt-2 mb-0 text-[32px] font-extrabold leading-[1.12] tracking-[-0.03em] text-black sm:text-[42px]">
+            <h1 class="mt-2.5 mb-0 text-[34px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#1e0a3c] sm:text-[46px]">
               {{ detail.event.title }}
             </h1>
-          </div>
 
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="flex items-start gap-3.5 rounded-[14px] bg-white p-5 shadow-[0_1px_3px_rgba(25,22,19,0.04)]">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f5f5f0] text-[#161719]">
-                <Calendar class="h-5 w-5" />
-              </div>
-              <div>
-                <p class="m-0 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6f7287]">Date &amp; Time</p>
-                <p class="mt-1 mb-0 text-[14px] font-bold text-[#161719]">
-                  {{ formatEventDate(detail.event.eventTime) }}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex items-start gap-3.5 rounded-[14px] bg-white p-5 shadow-[0_1px_3px_rgba(25,22,19,0.04)]">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f5f5f0] text-[#161719]">
-                <Location class="h-5 w-5" />
-              </div>
-              <div>
-                <p class="m-0 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6f7287]">Location</p>
-                <p class="mt-1 mb-0 text-[14px] font-bold text-[#161719]">
-                  {{ detail.event.venueName }}
-                </p>
-                <p class="mt-0.5 mb-0 text-[12px] text-[#585163]">{{ detail.event.city }}</p>
-              </div>
-            </div>
-          </div>
-
-          <div class="rounded-[16px] bg-white p-6 shadow-[0_1px_3px_rgba(25,22,19,0.04)] sm:p-7">
-            <h2 class="m-0 text-[19px] font-extrabold tracking-[-0.015em] text-[#161719]">About this event</h2>
-            <p class="mt-3 mb-0 whitespace-pre-line text-[15px] leading-[1.7] text-[#39364f]">
+            <p class="mt-4 mb-0 text-[16px] leading-[1.6] text-[#39364f]">
               {{
                 detail.event.description ||
-                `${detail.event.title} featuring ${detail.event.performer} live at ${detail.event.venueName}, ${detail.event.city}.`
+                `Join ${detail.event.performer} live at ${detail.event.venueName} in ${detail.event.city}.`
               }}
             </p>
-            <div v-if="detail.event.sourceUrl" class="mt-5">
-              <a
-                :href="detail.event.sourceUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--eb-cta)] hover:underline"
+
+            <!-- Organizer Strip -->
+            <div class="mt-7 flex flex-wrap items-center justify-between gap-4 rounded-[12px] bg-[#f8f7fa] px-5 py-4">
+              <div class="flex items-center gap-3.5">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1e0a3c] text-[14px] font-extrabold text-white">
+                  {{ organizerInitials }}
+                </div>
+                <div>
+                  <p class="m-0 text-[13px] text-[#6f7287]">
+                    By <strong class="text-[15px] font-bold text-[#1e0a3c]">{{ detail.event.performer }}</strong>
+                  </p>
+                  <p class="mt-0.5 mb-0 text-[12px] text-[#6f7287]">Verified host · {{ detail.event.city }}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="h-9 cursor-pointer rounded-[6px] border-0 px-5 text-[13px] font-bold transition"
+                :class="
+                  followingOrganizer
+                    ? 'bg-[#e8e6f0] text-[#1e0a3c]'
+                    : 'bg-[#3659e3] text-white hover:bg-[#2a47be]'
+                "
+                @click="toggleFollow"
               >
-                Official listing reference ↗
-              </a>
+                {{ followingOrganizer ? 'Following' : 'Follow' }}
+              </button>
             </div>
+
+            <!-- Date and time -->
+            <section class="mt-10">
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Date and time</h2>
+              <div class="mt-3.5 flex items-center gap-3 text-[15px] font-medium text-[#39364f]">
+                <Calendar class="h-5 w-5 shrink-0 text-[#4b4d63]" />
+                <span>{{ formatEventDate(detail.event.eventTime) }}</span>
+              </div>
+            </section>
+
+            <!-- Location -->
+            <section class="mt-9 border-t border-[#eeedf2] pt-9">
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Location</h2>
+              <div class="mt-3.5 flex items-start gap-3">
+                <Location class="mt-0.5 h-5 w-5 shrink-0 text-[#4b4d63]" />
+                <div>
+                  <p class="m-0 text-[15px] font-bold text-[#1e0a3c]">{{ detail.event.venueName }}</p>
+                  <p class="mt-0.5 mb-0 text-[14px] text-[#6f7287]">{{ detail.event.city }}</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- Good to know (Highlights + Refund Policy) -->
+            <section class="mt-9 border-t border-[#eeedf2] pt-9">
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Good to know</h2>
+              <div class="mt-5 grid gap-6 sm:grid-cols-2">
+                <div>
+                  <h3 class="m-0 text-[15px] font-bold text-[#1e0a3c]">Highlights</h3>
+                  <ul class="m-0 mt-3 list-none space-y-2.5 p-0 text-[14px] text-[#39364f]">
+                    <li class="flex items-center gap-2.5">
+                      <Clock class="h-4 w-4 shrink-0 text-[#6f7287]" />
+                      <span>2 to 3 hours · Doors open 30 min prior</span>
+                    </li>
+                    <li class="flex items-center gap-2.5">
+                      <Ticket class="h-4 w-4 shrink-0 text-[#6f7287]" />
+                      <span>In person · Instant mobile QR pass</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 class="m-0 text-[15px] font-bold text-[#1e0a3c]">Refund Policy</h3>
+                  <p class="mt-3 mb-0 text-[14px] leading-relaxed text-[#39364f]">
+                    Full refunds are available anytime from your Ticket Wallet prior to gate check-in. Once scanned at entry, tickets are non-refundable.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <!-- Promo Codes (only shown if active promos exist) -->
+            <section v-if="promos.length" class="mt-9 border-t border-[#eeedf2] pt-9">
+              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-[#1e0a3c]">Available offers</h2>
+              <div class="mt-3.5 flex flex-wrap gap-2.5">
+                <button
+                  v-for="promo in promos"
+                  :key="promo.id"
+                  type="button"
+                  class="cursor-pointer rounded-full border border-dashed border-[#d1410c]/60 bg-[#fff2ee] px-4 py-1.5 text-[12px] font-bold text-[#d1410c] transition hover:bg-[#ffe4db]"
+                  @click="applyPromo(promo.code)"
+                >
+                  {{ promo.code }} ·
+                  {{
+                    promo.discountType === 'PERCENT'
+                      ? `${promo.discountValue}% OFF`
+                      : `-${currencyStore.formatUsdCents(promo.discountValue)}`
+                  }}
+                </button>
+              </div>
+            </section>
           </div>
 
-          <div
-            v-if="promos.length"
-            class="rounded-[16px] bg-white p-6 shadow-[0_1px_3px_rgba(25,22,19,0.04)]"
-          >
-            <div class="flex items-center gap-2">
-              <Promotion class="h-4 w-4 text-[var(--eb-accent)]" />
-              <h3 class="m-0 text-[16px] font-extrabold text-[#161719]">Available promo codes</h3>
-            </div>
-            <p class="mt-1 mb-3 text-[12px] text-[#585163]">Click a code below to apply it directly to your checkout.</p>
-            <div class="flex flex-wrap gap-2.5">
-              <button
-                v-for="promo in promos"
-                :key="promo.id"
-                type="button"
-                class="cursor-pointer rounded-full border border-dashed border-[#ff5010]/60 bg-[#fff2ee] px-4 py-1.5 text-[12px] font-bold text-[#d1410c] transition hover:bg-[#ffe4db]"
-                @click="applyPromo(promo.code)"
-              >
-                {{ promo.code }} ·
-                {{
-                  promo.discountType === 'PERCENT'
-                    ? `${promo.discountValue}% OFF`
-                    : `-${currencyStore.formatUsdCents(promo.discountValue)}`
-                }}
-                ({{ Math.max(0, promo.maxUses - promo.usedCount) }} left)
-              </button>
+          <!-- Right 4 Cols: Clean Sticky Get Tickets Card -->
+          <div class="lg:col-span-4">
+            <div class="sticky top-24 rounded-[12px] border border-[#dbdae3] bg-white p-5 shadow-[0_2px_12px_rgba(30,10,60,0.06)]">
+              <div class="flex items-baseline justify-between">
+                <span class="text-[16px] font-extrabold text-[#1e0a3c]">Tickets</span>
+                <span class="text-[12px] font-semibold text-[#6f7287]">{{ currencyStore.activeCurrency }}</span>
+              </div>
+
+              <div class="mt-4 space-y-2.5">
+                <button
+                  v-for="tier in detail.tiers"
+                  :key="tier.id"
+                  type="button"
+                  class="w-full cursor-pointer rounded-[8px] border p-3.5 text-left transition"
+                  :class="
+                    selectedTierId === tier.id
+                      ? 'border-[#3659e3] bg-[#f7f9ff] ring-1 ring-[#3659e3]'
+                      : 'border-[#dbdae3] bg-white hover:border-[#6f7287]'
+                  "
+                  @click="selectTier(tier)"
+                >
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <p class="m-0 text-[14px] font-bold text-[#1e0a3c]">{{ tier.tierName }}</p>
+                      <p class="mt-0.5 mb-0 text-[12px] text-[#6f7287]">
+                        Max {{ tier.limitPerUser }} ·
+                        <span :class="tier.stock === 0 ? 'font-semibold text-[#d1410c]' : ''">
+                          {{ tier.stock > 0 ? `${tier.stock} left` : 'Sold out (Waitlist)' }}
+                        </span>
+                      </p>
+                    </div>
+                    <span class="shrink-0 text-[15px] font-extrabold text-[#1e0a3c]">
+                      {{ currencyStore.formatUsdCents(tier.priceCents) }}
+                    </span>
+                  </div>
+                </button>
+              </div>
+
+              <template v-if="selectedTier">
+                <div class="mt-4 flex items-center justify-between border-t border-[#eeedf2] pt-4">
+                  <span class="text-[14px] font-semibold text-[#39364f]">Quantity</span>
+                  <div class="inline-flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      aria-label="Decrease quantity"
+                      :disabled="quantity <= 1"
+                      class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-base font-bold text-[#1e0a3c] transition hover:bg-[#f8f7fa] disabled:opacity-40"
+                      @click="adjustQuantity(-1)"
+                    >
+                      −
+                    </button>
+                    <span class="w-5 text-center text-[14px] font-bold text-[#1e0a3c]">{{ quantity }}</span>
+                    <button
+                      type="button"
+                      aria-label="Increase quantity"
+                      :disabled="quantity >= selectedTier.limitPerUser"
+                      class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-base font-bold text-[#1e0a3c] transition hover:bg-[#f8f7fa] disabled:opacity-40"
+                      @click="adjustQuantity(1)"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="selectedTier.stock > 0" class="mt-3">
+                  <button
+                    v-if="!showPromoInput && !promoCodeInput"
+                    type="button"
+                    class="cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-[#3659e3] hover:underline"
+                    @click="showPromoInput = true"
+                  >
+                    Enter promo code
+                  </button>
+                  <input
+                    v-else
+                    v-model="promoCodeInput"
+                    type="text"
+                    placeholder="Promo code"
+                    class="h-9 w-full rounded-[6px] border border-[#dbdae3] px-3 text-[13px] text-[#1e0a3c] outline-none focus:border-[#3659e3]"
+                  />
+                </div>
+
+                <div class="mt-4 space-y-1.5 border-t border-[#eeedf2] pt-4 text-[14px]">
+                  <div v-if="estimatedDiscountCents > 0" class="flex justify-between text-emerald-700">
+                    <span>Discount</span>
+                    <span>-{{ currencyStore.formatUsdCents(estimatedDiscountCents) }}</span>
+                  </div>
+                  <div class="flex justify-between text-[16px] font-extrabold text-[#1e0a3c]">
+                    <span>Total</span>
+                    <span>{{ currencyStore.formatUsdCents(estimatedTotalCents) }}</span>
+                  </div>
+                  <p
+                    v-if="currencyStore.isForeign"
+                    class="m-0 text-right text-[11px] text-[#6f7287]"
+                  >
+                    1 USD = {{ currencyStore.activeRate.rateFromBase }} {{ currencyStore.activeCurrency }} ({{ formatMoney(estimatedTotalCents) }})
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  :disabled="submitting"
+                  class="mt-5 flex h-11 w-full cursor-pointer items-center justify-center rounded-[6px] border-0 bg-[#d1410c] text-[15px] font-bold text-white transition hover:bg-[#9f2c15] disabled:opacity-60"
+                  @click="handleCheckout"
+                >
+                  <template v-if="submitting">Processing...</template>
+                  <template v-else-if="!auth.isLoggedIn">Get tickets</template>
+                  <template v-else-if="selectedTier.stock > 0">
+                    Check out · {{ currencyStore.formatUsdCents(estimatedTotalCents) }}
+                  </template>
+                  <template v-else>Join waitlist</template>
+                </button>
+              </template>
             </div>
           </div>
         </div>
 
-        <!-- Right 5 cols: Sticky Editorial Ticket Checkout Box -->
-        <div class="lg:col-span-5">
-          <div class="sticky top-24 rounded-[18px] bg-white p-6 shadow-[0_8px_28px_rgba(25,22,19,0.08)] sm:p-7">
-            <div class="flex items-center justify-between">
-              <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.02em] text-[#161719]">Select tickets</h2>
-              <span class="inline-flex items-center gap-1 rounded-full bg-[#f5f5f0] px-2.5 py-1 text-[11px] font-bold text-[#161719]">
-                <Ticket class="h-3.5 w-3.5 text-[#ff5010]" />
-                {{ currencyStore.activeCurrency }}
-              </span>
-            </div>
-
-            <div class="mt-5 space-y-3">
-              <button
-                v-for="tier in detail.tiers"
-                :key="tier.id"
-                type="button"
-                class="w-full cursor-pointer rounded-[12px] border p-4 text-left transition"
-                :class="
-                  selectedTierId === tier.id
-                    ? 'border-[#161719] bg-[#faf9f5] shadow-[0_0_0_1px_#161719]'
-                    : 'border-[#e6e3db] bg-white hover:border-[#a9a59a]'
-                "
-                @click="selectTier(tier)"
-              >
-                <div class="flex items-start justify-between gap-3">
-                  <div>
-                    <p class="m-0 text-[15px] font-bold text-[#161719]">
-                      {{ tier.tierName }}
-                      <span class="ml-1 text-[12px] font-medium text-[#6f7287]">{{ tier.tierCode }}</span>
-                    </p>
-                    <p class="mt-1 mb-0 text-[12px] text-[#585163]">
-                      Limit {{ tier.limitPerUser }} per buyer ·
-                      <span :class="tier.stock === 0 ? 'font-bold text-[#d1410c]' : 'font-semibold text-[#161719]'">
-                        {{ tier.stock > 0 ? `${tier.stock} remaining` : 'Sold out (Waitlist open)' }}
-                      </span>
-                    </p>
-                  </div>
-                  <span class="shrink-0 text-[16px] font-extrabold text-[#161719]">
-                    {{ currencyStore.formatUsdCents(tier.priceCents) }}
-                  </span>
-                </div>
-              </button>
-            </div>
-
-            <template v-if="selectedTier">
-              <div class="mt-6 flex items-center justify-between border-t border-[#eeebe3] pt-5">
-                <span class="text-[14px] font-semibold text-[#161719]">Quantity</span>
-                <div class="inline-flex items-center gap-3 rounded-full border border-[#e2ded5] bg-[#faf9f5] px-2 py-1">
-                  <button
-                    type="button"
-                    aria-label="Decrease quantity"
-                    :disabled="quantity <= 1"
-                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white text-base font-bold text-[#161719] shadow-xs transition hover:bg-[#eceae3] disabled:cursor-not-allowed disabled:opacity-40"
-                    @click="adjustQuantity(-1)"
-                  >
-                    −
-                  </button>
-                  <span class="w-5 text-center text-[14px] font-extrabold text-[#161719]">{{ quantity }}</span>
-                  <button
-                    type="button"
-                    aria-label="Increase quantity"
-                    :disabled="quantity >= selectedTier.limitPerUser"
-                    class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white text-base font-bold text-[#161719] shadow-xs transition hover:bg-[#eceae3] disabled:cursor-not-allowed disabled:opacity-40"
-                    @click="adjustQuantity(1)"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="selectedTier.stock > 0" class="mt-4">
-                <label class="mb-1.5 block text-[12px] font-semibold text-[#585163]">Promo code (optional)</label>
-                <input
-                  v-model="promoCodeInput"
-                  type="text"
-                  placeholder="Enter or pick a code on the left"
-                  class="h-10 w-full rounded-[8px] border border-[#e2ded5] bg-[#faf9f5] px-3.5 text-[14px] text-[#161719] outline-none transition focus:border-[#161719] focus:bg-white"
+        <!-- You might also like... (Real related events from catalog) -->
+        <section v-if="relatedEvents.length" class="mt-16 border-t border-[#eeedf2] pt-12">
+          <h2 class="m-0 mb-6 text-[22px] font-extrabold tracking-[-0.02em] text-[#1e0a3c]">
+            You might also like...
+          </h2>
+          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <article
+              v-for="item in relatedEvents"
+              :key="item.event.id"
+              class="group flex cursor-pointer flex-col gap-2.5"
+              @click="router.push({ name: 'event-detail', params: { id: item.event.id } })"
+            >
+              <div class="eb-event-thumb w-full">
+                <img
+                  v-if="item.event.imageUrl"
+                  :src="item.event.imageUrl"
+                  :alt="item.event.title"
+                  class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                 />
               </div>
-
-              <div class="mt-5 space-y-2 border-t border-[#eeebe3] pt-4 text-[14px]">
-                <div class="flex justify-between text-[#585163]">
-                  <span>Subtotal ({{ quantity }} {{ quantity > 1 ? 'tickets' : 'ticket' }})</span>
-                  <span class="font-medium text-[#161719]">{{ currencyStore.formatUsdCents(rawSubtotalCents) }}</span>
-                </div>
-                <div v-if="estimatedDiscountCents > 0" class="flex justify-between text-emerald-700">
-                  <span>Promo discount</span>
-                  <span class="font-semibold">-{{ currencyStore.formatUsdCents(estimatedDiscountCents) }}</span>
-                </div>
-                <div class="flex justify-between pt-1.5 text-[17px] font-extrabold text-[#161719]">
-                  <span>Total ({{ currencyStore.activeCurrency }})</span>
-                  <span>{{ currencyStore.formatUsdCents(estimatedTotalCents) }}</span>
-                </div>
-                <p
-                  v-if="currencyStore.isForeign"
-                  class="m-0 pt-0.5 text-right text-[11px] text-[#6f7287]"
-                >
-                  Locked FX 1 USD = {{ currencyStore.activeRate.rateFromBase }} {{ currencyStore.activeCurrency }} · Base {{ formatMoney(estimatedTotalCents) }}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                :disabled="submitting"
-                class="mt-6 flex h-12 w-full cursor-pointer items-center justify-center rounded-full border-0 bg-[var(--eb-cta)] px-6 text-[15px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)] disabled:cursor-not-allowed disabled:opacity-60"
-                @click="handleCheckout"
-              >
-                <template v-if="submitting">Processing...</template>
-                <template v-else-if="!auth.isLoggedIn">Sign in to reserve tickets</template>
-                <template v-else-if="selectedTier.stock > 0">
-                  Reserve now · {{ currencyStore.formatUsdCents(estimatedTotalCents) }}
-                </template>
-                <template v-else>Join sold-out waitlist</template>
-              </button>
-              <p class="mt-3 mb-0 text-center text-[11px] text-[#6f7287]">
-                Tickets are held atomically for 2 minutes upon checkout.
+              <h3 class="m-0 line-clamp-2 text-[14px] font-bold leading-snug text-[#1e0a3c] group-hover:underline">
+                {{ item.event.title }}
+              </h3>
+              <p class="m-0 text-[12px] font-semibold text-[#39364f]">
+                {{ formatEventDate(item.event.eventTime) }}
               </p>
-            </template>
+              <p class="m-0 text-[13px] font-bold text-[#1e0a3c]">
+                From {{ currencyStore.formatUsdCents(minPrice(item)) }}
+              </p>
+            </article>
           </div>
-        </div>
+        </section>
       </div>
-    </div>
+    </template>
 
-    <!-- Instant Payment Modal -->
-    <el-dialog v-model="orderDialogVisible" title="Tickets Reserved — Complete Payment Within 2 Min" width="440px" align-center>
+    <!-- Checkout Confirmation Modal -->
+    <el-dialog v-model="orderDialogVisible" title="Complete your order" width="430px" align-center>
       <div v-if="createdOrder" class="space-y-2.5 text-[14px] text-[#39364f]">
-        <div class="flex justify-between">
-          <span class="text-[#6f7287]">Order ID</span>
-          <strong class="text-[#161719]">#{{ createdOrder.id }}</strong>
+        <p class="m-0 text-[13px] text-[#6f7287]">Your seats are held for 2 minutes. Confirm below to receive your mobile QR tickets.</p>
+        <div class="flex justify-between pt-2">
+          <span class="text-[#6f7287]">Order</span>
+          <strong class="text-[#1e0a3c]">#{{ createdOrder.id }}</strong>
         </div>
         <div class="flex justify-between">
-          <span class="text-[#6f7287]">Quantity</span>
-          <strong class="text-[#161719]">{{ createdOrder.quantity }} {{ createdOrder.quantity > 1 ? 'tickets' : 'ticket' }}</strong>
+          <span class="text-[#6f7287]">Tickets</span>
+          <strong class="text-[#1e0a3c]">{{ createdOrder.quantity }}</strong>
         </div>
-        <div class="flex items-baseline justify-between border-t border-[#eeebe3] pt-3">
-          <span class="text-[#6f7287]">Amount Due</span>
+        <div class="flex items-baseline justify-between border-t border-[#eeedf2] pt-3">
+          <span class="text-[#6f7287]">Total due</span>
           <div class="text-right">
-            <strong class="text-[20px] font-extrabold text-[var(--eb-cta)]">{{ formatOrderPayAmount(createdOrder) }}</strong>
+            <strong class="text-[20px] font-extrabold text-[#d1410c]">{{ formatOrderPayAmount(createdOrder) }}</strong>
             <div
               v-if="createdOrder.currency && createdOrder.currency !== 'USD'"
               class="text-[11px] text-[#6f7287]"
             >
-              Locked 1 USD = {{ createdOrder.fxRate }} {{ createdOrder.currency }} · Base {{ formatMoney(createdOrder.totalCents) }}
+              1 USD = {{ createdOrder.fxRate }} {{ createdOrder.currency }} ({{ formatMoney(createdOrder.totalCents) }})
             </div>
           </div>
         </div>
@@ -445,18 +555,18 @@ onMounted(loadDetail)
         <div class="flex justify-end gap-2">
           <button
             type="button"
-            class="h-10 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e4e2d9]"
+            class="h-10 cursor-pointer rounded-[6px] border border-[#dbdae3] bg-white px-4 text-[13px] font-semibold text-[#1e0a3c] hover:bg-[#f8f7fa]"
             @click="orderDialogVisible = false; router.push('/wallet')"
           >
-            Pay later in Wallet
+            Pay later
           </button>
           <button
             type="button"
             :disabled="paying"
-            class="h-10 cursor-pointer rounded-full border-0 bg-[var(--eb-cta)] px-5 text-[13px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)] disabled:opacity-60"
+            class="h-10 cursor-pointer rounded-[6px] border-0 bg-[#d1410c] px-5 text-[13px] font-bold text-white hover:bg-[#9f2c15] disabled:opacity-60"
             @click="payNowFromModal"
           >
-            {{ paying ? 'Confirming...' : 'Pay now & issue tickets' }}
+            {{ paying ? 'Confirming...' : 'Place order' }}
           </button>
         </div>
       </template>

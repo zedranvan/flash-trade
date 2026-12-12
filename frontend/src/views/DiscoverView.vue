@@ -2,11 +2,13 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight, Check, TopRight } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Check, Close, TopRight } from '@element-plus/icons-vue'
 import { eventApi } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useCurrencyStore } from '../stores/currency'
 import type { EventWithTiers } from '../types'
+
+const SAVED_KEY = 'flashtrade_saved_events'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,22 +18,31 @@ const currencyStore = useCurrencyStore()
 const events = ref<EventWithTiers[]>([])
 const cities = ref<string[]>([])
 const loading = ref(true)
+const selectedTime = ref<'all' | 'today' | 'tomorrow' | 'week' | 'month'>('all')
 const selectedCategory = ref('all')
-const likedIds = ref<number[]>([])
 const destTrackRef = ref<HTMLElement | null>(null)
+
+function loadSavedIds(): number[] {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY)
+    return raw ? (JSON.parse(raw) as number[]) : []
+  } catch {
+    return []
+  }
+}
+
+const likedIds = ref<number[]>(loadSavedIds())
 
 const activeCity = computed(() =>
   typeof route.query.city === 'string' ? route.query.city : ''
 )
 
-const categories = [
+const timeTabs: Array<{ key: 'all' | 'today' | 'tomorrow' | 'week' | 'month'; label: string }> = [
   { key: 'all', label: 'All' },
-  { key: 'concert', label: 'Concerts' },
-  { key: 'festival', label: 'Festivals' },
-  { key: 'livehouse', label: 'Livehouse' },
-  { key: 'theater', label: 'Theater' },
-  { key: 'conference', label: 'Conferences' },
-  { key: 'exhibition', label: 'Exhibitions' },
+  { key: 'today', label: 'Today' },
+  { key: 'tomorrow', label: 'Tomorrow' },
+  { key: 'week', label: 'This week' },
+  { key: 'month', label: 'This month' },
 ]
 
 const categoryVisuals = [
@@ -70,10 +81,13 @@ const destinationCards = computed(() => {
   }))
   if (fromDb.length >= 5) return fromDb
 
-  // Fill out curated skyline strip cleanly if only a couple of seed cities exist
   const existingLower = new Set(fromDb.map((d) => d.name.toLowerCase()))
   const extras = CITY_SKYLINE_MAP
-    .filter((entry) => !existingLower.has(entry.display.toLowerCase()) && !Array.from(existingLower).some((c) => c.includes(entry.match)))
+    .filter(
+      (entry) =>
+        !existingLower.has(entry.display.toLowerCase()) &&
+        !Array.from(existingLower).some((c) => c.includes(entry.match))
+    )
     .slice(0, 6 - fromDb.length)
     .map((entry) => ({
       name: entry.display,
@@ -83,19 +97,48 @@ const destinationCards = computed(() => {
   return [...fromDb, ...extras]
 })
 
+function matchesTimeWindow(iso: string | null | undefined, windowKey: string): boolean {
+  if (windowKey === 'all' || !iso) return true
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return true
+
+  const now = new Date()
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const startOfTomorrow = new Date(startOfToday.getTime() + 86_400_000)
+  const startOfDayAfter = new Date(startOfToday.getTime() + 2 * 86_400_000)
+  const endOfWeek = new Date(startOfToday.getTime() + 7 * 86_400_000)
+  const endOfMonth = new Date(startOfToday.getTime() + 31 * 86_400_000)
+
+  if (windowKey === 'today') return d >= startOfToday && d < startOfTomorrow
+  if (windowKey === 'tomorrow') return d >= startOfTomorrow && d < startOfDayAfter
+  if (windowKey === 'week') return d >= startOfToday && d < endOfWeek
+  if (windowKey === 'month') return d >= startOfToday && d < endOfMonth
+  return true
+}
+
 const filteredEvents = computed(() => {
-  if (selectedCategory.value === 'all') return events.value
-  return events.value.filter(
-    (item) => (item.event.eventType || '').toLowerCase() === selectedCategory.value
-  )
+  return events.value.filter((item) => {
+    const timeOk = matchesTimeWindow(item.event.eventTime, selectedTime.value)
+    const catOk =
+      selectedCategory.value === 'all' ||
+      (item.event.eventType || '').toLowerCase() === selectedCategory.value
+    return timeOk && catOk
+  })
 })
 
 function formatCardDate(iso: string | null | undefined): string {
   if (!iso) return 'Date TBA'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+
+  const now = new Date()
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const diffDays = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - startOfToday.getTime()) / 86_400_000)
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+
+  if (diffDays === 0) return `Today • ${time}`
+  if (diffDays === 1) return `Tomorrow • ${time}`
+  const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
   return `${day} • ${time}`
 }
 
@@ -126,6 +169,7 @@ function selectCity(cityName: string) {
 
 function pickCategory(catKey: string) {
   selectedCategory.value = catKey
+  selectedTime.value = 'all'
   const grid = document.getElementById('events-feed')
   if (grid) {
     grid.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -143,6 +187,7 @@ function toggleLike(id: number) {
     likedIds.value = [...likedIds.value, id]
     ElMessage.success('Saved to your favorites')
   }
+  localStorage.setItem(SAVED_KEY, JSON.stringify(likedIds.value))
 }
 
 function minPrice(item: EventWithTiers): number {
@@ -182,7 +227,7 @@ onMounted(fetchAll)
 
 <template>
   <div class="bg-[var(--eb-bg)]">
-    <!-- Hero Band: seamless continuation from sticky #eceae3 header -->
+    <!-- Hero Band -->
     <section class="relative overflow-hidden bg-[var(--eb-sunken)] pt-8 pb-9 sm:pt-12 sm:pb-11">
       <div class="eb-container relative z-10 flex items-center justify-between gap-6">
         <div class="max-w-3xl">
@@ -213,7 +258,6 @@ onMounted(fetchAll)
           </h1>
         </div>
 
-        <!-- Studio 3D Sculptural Emblem (transparent PNG, zero seam on #eceae3) -->
         <div class="pointer-events-none relative hidden shrink-0 md:block">
           <img
             src="/posters/hero-sculpture.png"
@@ -225,25 +269,37 @@ onMounted(fetchAll)
       </div>
     </section>
 
-    <!-- Category Tabs + 4-Column Borderless Panoramic Event Grid -->
+    <!-- Eventbrite Time-Window Tabs (All / Today / Tomorrow / This week / This month) + 4-Col Grid -->
     <section id="events-feed" class="eb-container pt-7 pb-14">
-      <div class="mb-7 overflow-x-auto eb-no-scrollbar">
-        <div class="inline-flex items-center gap-6 border-b border-[var(--eb-border-warm)] pr-2">
-          <button
-            v-for="cat in categories"
-            :key="cat.key"
-            type="button"
-            class="-mb-px shrink-0 cursor-pointer border-0 border-b-2 bg-transparent px-0.5 pb-3 text-[14px] font-semibold transition"
-            :class="
-              selectedCategory === cat.key
-                ? 'border-[var(--eb-cta)] text-[#161719]'
-                : 'border-transparent text-[#6f7287] hover:text-[#161719]'
-            "
-            @click="selectedCategory = cat.key"
-          >
-            {{ cat.label }}
-          </button>
+      <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
+        <div class="overflow-x-auto eb-no-scrollbar">
+          <div class="inline-flex items-center gap-6 border-b border-[var(--eb-border-warm)] pr-2">
+            <button
+              v-for="tab in timeTabs"
+              :key="tab.key"
+              type="button"
+              class="-mb-px shrink-0 cursor-pointer border-0 border-b-2 bg-transparent px-0.5 pb-3 text-[14px] font-semibold transition"
+              :class="
+                selectedTime === tab.key
+                  ? 'border-[var(--eb-cta)] text-[#161719]'
+                  : 'border-transparent text-[#6f7287] hover:text-[#161719]'
+              "
+              @click="selectedTime = tab.key"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
         </div>
+
+        <button
+          v-if="selectedCategory !== 'all'"
+          type="button"
+          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#d1410c]/30 bg-[#fff2ee] px-3 text-[12px] font-bold capitalize text-[#d1410c] transition hover:bg-[#ffe4db]"
+          @click="selectedCategory = 'all'"
+        >
+          <span>Category: {{ selectedCategory }}</span>
+          <Close class="h-3.5 w-3.5" />
+        </button>
       </div>
 
       <div v-if="loading" class="grid grid-cols-1 gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
@@ -261,12 +317,12 @@ onMounted(fetchAll)
         v-else-if="filteredEvents.length === 0"
         class="rounded-2xl bg-white py-14 text-center shadow-[0_1px_2px_rgba(25,22,19,0.04)]"
       >
-        <p class="m-0 text-base font-bold text-[#161719]">No matching events found</p>
-        <p class="mt-1.5 mb-5 text-sm text-[#585163]">Try clearing your city or category filter to browse all live listings.</p>
+        <p class="m-0 text-base font-bold text-[#161719]">No events scheduled for this timeframe</p>
+        <p class="mt-1.5 mb-5 text-sm text-[#585163]">Switch back to All dates or clear your city filter to explore upcoming listings.</p>
         <button
           type="button"
           class="cursor-pointer rounded-full border-0 bg-[#161719] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2b2d31]"
-          @click="selectedCategory = 'all'; selectCity('')"
+          @click="selectedTime = 'all'; selectedCategory = 'all'; selectCity('')"
         >
           Show all events
         </button>
@@ -294,7 +350,6 @@ onMounted(fetchAll)
               <span class="text-sm font-semibold">{{ item.event.performer }}</span>
             </div>
 
-            <!-- Urgency Signal Pills matching Screenshot 1 -->
             <span
               v-if="totalStock(item) === 0"
               class="absolute right-2.5 top-2.5 inline-flex h-[24px] items-center rounded-[4px] bg-[#ff5010] px-2 text-[11px] font-extrabold uppercase tracking-[0.04em] text-white"
@@ -359,7 +414,7 @@ onMounted(fetchAll)
       </div>
     </section>
 
-    <!-- Become an Organizer Editorial Card (Screenshot 2 Proportions) -->
+    <!-- Become an Organizer Editorial Card -->
     <section class="eb-container py-6">
       <div class="flex flex-col items-center gap-8 rounded-[16px] bg-white p-7 shadow-[0_1px_3px_rgba(25,22,19,0.04)] lg:flex-row lg:gap-12 lg:p-11">
         <div class="aspect-[16/10] w-full flex-1 overflow-hidden rounded-[8px] bg-[#161719]">
@@ -381,15 +436,15 @@ onMounted(fetchAll)
             <ul class="m-0 mt-2 flex list-none flex-col gap-2 p-0 text-[15px] leading-[1.45] text-[#161719]">
               <li class="flex items-center gap-3">
                 <Check class="h-4 w-4 shrink-0 text-[#161719]" />
-                <span>Batch CSV import with row-level validation &amp; recovery</span>
+                <span>List your event in minutes and reach local audiences</span>
               </li>
               <li class="flex items-center gap-3">
                 <Check class="h-4 w-4 shrink-0 text-[#161719]" />
-                <span>Atomic inventory locking, multi-currency FX &amp; auto-waitlist fill</span>
+                <span>Sell across multiple currencies with instant promo codes</span>
               </li>
               <li class="flex items-center gap-3">
                 <Check class="h-4 w-4 shrink-0 text-[#161719]" />
-                <span>Cursor-streamed order export, QR gate check-in &amp; audit trails</span>
+                <span>Track sales, scan QR passes at the door, and manage refunds</span>
               </li>
             </ul>
           </div>
@@ -442,7 +497,7 @@ onMounted(fetchAll)
       </div>
     </section>
 
-    <!-- Top Destinations Horizontal Carousel with Real Skyline Photography & Fade Mask -->
+    <!-- Top Destinations Horizontal Carousel -->
     <section v-if="destinationCards.length" class="eb-container py-8 pb-14">
       <div class="mb-6 flex items-center justify-between gap-4">
         <h2 class="m-0 text-[28px] font-extrabold leading-[1.1] tracking-[-0.025em] text-[#161719] sm:text-[34px]">
@@ -489,7 +544,7 @@ onMounted(fetchAll)
       </div>
     </section>
 
-    <!-- Popular Cities Sunken Band (#eceae3 + Borderless White Pills, Screenshot 4) -->
+    <!-- Popular Cities Sunken Band -->
     <section v-if="cities.length" class="bg-[var(--eb-sunken)] py-12">
       <div class="eb-container">
         <h2 class="m-0 mb-5 text-[22px] font-extrabold tracking-[-0.02em] text-[#1e0a3c]">Popular cities</h2>
