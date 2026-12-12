@@ -35,6 +35,10 @@ mybatis:
   configuration:
     map-underscore-to-camel-case: true
 
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-none}] [%thread] %logger{36} - %msg%n"
+
 app:
   order:
     expire-seconds: ${ORDER_EXPIRE_SECONDS:120}
