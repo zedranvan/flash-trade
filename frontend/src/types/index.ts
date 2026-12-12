@@ -260,3 +260,50 @@ export interface LedgerSnapshot {
   page: PageResult<LedgerEntry>
   netUsdCents: number
 }
+
+export interface Organization {
+  id: number
+  name: string
+  slug: string
+  description: string | null
+  ownerUserId: number
+  createdAt: string
+}
+
+export interface Venue {
+  id: number
+  organizationId: number
+  name: string
+  city: string
+  address: string | null
+  capacity: number | null
+  timezone: string
+  createdAt: string
+}
+
+export interface Category {
+  id: number
+  code: string
+  nameEn: string
+  nameZh: string
+  sortOrder: number
+}
+
+export interface OrganizerEvent {
+  id: number
+  organizationId: number
+  venueId: number | null
+  categoryId: number | null
+  externalId: string
+  title: string
+  eventType: string
+  performer: string
+  venueName: string
+  city: string
+  eventTime: string
+  status: 'DRAFT' | 'LIVE' | 'UNPUBLISHED' | 'ENDED' | 'CANCELED'
+  publishedAt: string | null
+  listed: boolean
+  imageUrl: string | null
+  description: string | null
+}

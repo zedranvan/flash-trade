@@ -1,205 +1,579 @@
 <script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, DataAnalysis, Tickets, Upload, Connection, Coin, Lock } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { formatEventDate, organizerApi } from '../api/client'
 import { useAuthStore } from '../stores/auth'
+import { useI18n } from '../stores/i18n'
+import BaseBadge from '../components/base/BaseBadge.vue'
+import BaseButton from '../components/base/BaseButton.vue'
+import BaseCard from '../components/base/BaseCard.vue'
+import BaseEmpty from '../components/base/BaseEmpty.vue'
+import BaseTabs from '../components/base/BaseTabs.vue'
+import type { Category, Organization, OrganizerEvent, Venue } from '../types'
 
 const router = useRouter()
 const auth = useAuthStore()
+const { locale } = useI18n()
 
-const coreTools = [
-  {
-    icon: Upload,
-    title: 'Batch CSV Import & Row Recovery',
-    desc: 'Upload 12/14-column catalogs with idempotent deduplication, error-row isolation, and inline form repair.',
-  },
-  {
-    icon: Lock,
-    title: 'Atomic Inventory & Auto-Waitlist',
-    desc: 'Row-level stock locking prevents overselling under high concurrency while expired holds auto-fill waitlisted fans.',
-  },
-  {
-    icon: Coin,
-    title: 'Multi-Currency FX & Immutable Ledger',
-    desc: 'Live Frankfurter FX rates locked via BigDecimal snapshots at checkout, paired with an append-only financial ledger.',
-  },
-  {
-    icon: Connection,
-    title: 'HMAC Webhooks & PostgreSQL Outbox',
-    desc: 'Constant-time signature verification, 30s grace-period expiry, and transactional outbox delivery with dead-letter retry.',
-  },
-  {
-    icon: Tickets,
-    title: 'QR Gate Check-In & Safe Refunds',
-    desc: 'Instant QR e-ticket issuance with strict row-lock exclusion between gate verification and post-payment refunds.',
-  },
-  {
-    icon: DataAnalysis,
-    title: 'Slow SQL, Rate Limits & Audit Trails',
-    desc: 'Built-in MyBatis slow query telemetry, Redis Lua rate limiting with local fallback, and admin action audit logs.',
-  },
-]
+const isZh = computed(() => locale.value === 'zh')
 
-const eventFormats = [
-  { label: 'Concerts & Livehouse', image: '/posters/poster-indie-live.jpg', city: 'Shenzhen' },
-  { label: 'Open-Air Festivals', image: '/posters/poster-outdoor-fest.jpg', city: 'Hong Kong' },
-  { label: 'Tech Conferences', image: '/posters/poster-tech-conf.jpg', city: 'Singapore' },
-  { label: 'Exhibitions & Theater', image: '/posters/poster-art-fair.jpg', city: 'Shanghai' },
-]
+const loading = ref(false)
+const submitting = ref(false)
+const categories = ref<Category[]>([])
+const organizations = ref<Organization[]>([])
+const activeOrgId = ref<number | null>(null)
+const venues = ref<Venue[]>([])
+const events = ref<OrganizerEvent[]>([])
+const activeTab = ref<'events' | 'venues'>('events')
 
-function handleStartCreating() {
-  if (auth.isAdmin) {
-    router.push('/admin')
-  } else {
-    router.push({ name: 'auth', query: { redirect: '/admin' } })
+const orgForm = reactive({ name: '', description: '' })
+const venueForm = reactive({ name: '', city: 'Shenzhen', address: '', capacity: 300 })
+const eventForm = reactive({
+  title: '',
+  eventType: 'concert',
+  performer: '',
+  venueId: null as number | null,
+  venueName: '',
+  city: 'Shenzhen',
+  eventTime: new Date(Date.now() + 7 * 86400 * 1000).toISOString().slice(0, 16),
+  description: '',
+})
+
+const tierTargetEventId = ref<number | null>(null)
+const tierForm = reactive({
+  tierCode: 'GA',
+  tierName: 'General Admission',
+  priceUsd: 35,
+  stock: 80,
+  limitPerUser: 4,
+})
+
+const workspaceTabs = computed(() => [
+  { key: 'events', label: isZh.value ? '活动管理' : 'Events', count: events.value.length },
+  { key: 'venues', label: isZh.value ? '场馆库' : 'Venues', count: venues.value.length },
+])
+
+async function loadWorkspace() {
+  if (!auth.isLoggedIn) return
+  loading.value = true
+  try {
+    const [cats, orgs] = await Promise.all([
+      organizerApi.listCategories(),
+      organizerApi.listMyOrganizations(),
+    ])
+    categories.value = cats
+    organizations.value = orgs
+    if (orgs.length > 0 && (!activeOrgId.value || !orgs.some((o) => o.id === activeOrgId.value))) {
+      activeOrgId.value = orgs[0].id
+    }
+    if (activeOrgId.value) {
+      await loadOrgDetails(activeOrgId.value)
+    }
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Failed to load organizer workspace')
+  } finally {
+    loading.value = false
   }
 }
+
+async function loadOrgDetails(orgId: number) {
+  const [vList, eList] = await Promise.all([
+    organizerApi.listVenues(orgId),
+    organizerApi.listEvents(orgId),
+  ])
+  venues.value = vList
+  events.value = eList
+}
+
+async function handleCreateOrg() {
+  if (!orgForm.name.trim()) {
+    ElMessage.warning(isZh.value ? '请填写主办方组织名称' : 'Please enter organization name')
+    return
+  }
+  submitting.value = true
+  try {
+    const created = await organizerApi.createOrganization({
+      name: orgForm.name.trim(),
+      description: orgForm.description.trim(),
+    })
+    orgForm.name = ''
+    orgForm.description = ''
+    organizations.value = [...organizations.value, created]
+    activeOrgId.value = created.id
+    await loadOrgDetails(created.id)
+    ElMessage.success(isZh.value ? '组织创建成功' : 'Organization created')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Create organization failed')
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleCreateVenue() {
+  if (!activeOrgId.value) return
+  if (!venueForm.name.trim() || !venueForm.city.trim()) {
+    ElMessage.warning(isZh.value ? '请填写场馆名称和城市' : 'Please enter venue name and city')
+    return
+  }
+  submitting.value = true
+  try {
+    await organizerApi.createVenue(activeOrgId.value, {
+      name: venueForm.name.trim(),
+      city: venueForm.city.trim(),
+      address: venueForm.address.trim(),
+      capacity: venueForm.capacity || null,
+    })
+    venueForm.name = ''
+    venueForm.address = ''
+    await loadOrgDetails(activeOrgId.value)
+    ElMessage.success(isZh.value ? '场馆已入库' : 'Venue saved')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Create venue failed')
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleCreateDraftEvent() {
+  if (!activeOrgId.value) return
+  if (!eventForm.title.trim()) {
+    ElMessage.warning(isZh.value ? '请填写活动标题' : 'Please enter event title')
+    return
+  }
+  submitting.value = true
+  try {
+    const isoTime = new Date(eventForm.eventTime).toISOString()
+    const created = await organizerApi.createDraftEvent(activeOrgId.value, {
+      venueId: eventForm.venueId,
+      title: eventForm.title.trim(),
+      eventType: eventForm.eventType,
+      performer: eventForm.performer.trim() || eventForm.title.trim(),
+      venueName: eventForm.venueId ? undefined : eventForm.venueName.trim(),
+      city: eventForm.venueId ? undefined : eventForm.city.trim(),
+      eventTime: isoTime,
+      listed: true,
+      description: eventForm.description.trim(),
+    })
+    eventForm.title = ''
+    eventForm.performer = ''
+    eventForm.description = ''
+    tierTargetEventId.value = created.id
+    await loadOrgDetails(activeOrgId.value)
+    ElMessage.success(isZh.value ? '草稿已创建，请先配票档再发布' : 'Draft created — add a ticket tier before publishing')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Create draft failed')
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleAddTier(eventId: number) {
+  if (!activeOrgId.value) return
+  submitting.value = true
+  try {
+    await organizerApi.addTier(activeOrgId.value, eventId, {
+      tierCode: tierForm.tierCode.trim().toUpperCase(),
+      tierName: tierForm.tierName.trim(),
+      priceCents: Math.round(Number(tierForm.priceUsd) * 100),
+      stock: Number(tierForm.stock),
+      limitPerUser: Number(tierForm.limitPerUser),
+    })
+    tierTargetEventId.value = null
+    ElMessage.success(isZh.value ? '票档已添加，现在可以点击发布' : 'Tier added — ready to publish')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Add tier failed')
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleTransition(action: 'publish' | 'unpublish' | 'cancel', eventId: number) {
+  if (!activeOrgId.value) return
+  submitting.value = true
+  try {
+    if (action === 'publish') {
+      await organizerApi.publishEvent(activeOrgId.value, eventId)
+      ElMessage.success(isZh.value ? '活动已发布上线（LIVE）' : 'Event is now LIVE')
+    } else if (action === 'unpublish') {
+      await organizerApi.unpublishEvent(activeOrgId.value, eventId)
+      ElMessage.success(isZh.value ? '活动已下架（UNPUBLISHED）' : 'Event unpublished')
+    } else {
+      await organizerApi.cancelEvent(activeOrgId.value, eventId)
+      ElMessage.success(isZh.value ? '活动已取消（CANCELED）' : 'Event canceled')
+    }
+    await loadOrgDetails(activeOrgId.value)
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Status transition failed')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function statusTone(status: OrganizerEvent['status']) {
+  if (status === 'LIVE') return 'highlight'
+  if (status === 'CANCELED') return 'danger'
+  if (status === 'DRAFT') return 'brand'
+  return 'neutral'
+}
+
+watch(activeOrgId, (id) => {
+  if (id) loadOrgDetails(id)
+})
+
+onMounted(() => {
+  if (auth.isLoggedIn) {
+    loadWorkspace()
+  }
+})
 </script>
 
 <template>
-  <div class="bg-[var(--eb-bg)]">
-    <!-- Hero Band modeled on Online Event Management Software | Eventbrite -->
-    <section class="bg-[var(--eb-sunken)] py-14 sm:py-20">
-      <div class="eb-container grid items-center gap-10 lg:grid-cols-12">
+  <div class="min-h-[calc(100vh-68px)] bg-canvas py-10">
+    <div class="eb-container">
+      <!-- Logged-out landing view -->
+      <section v-if="!auth.isLoggedIn" class="grid items-center gap-10 py-6 lg:grid-cols-12">
         <div class="lg:col-span-6">
-          <span class="eb-organizer-eyebrow text-[13px] font-bold uppercase tracking-[0.08em]">
-            ORGANIZER PLATFORM
+          <span class="text-[12px] font-extrabold uppercase tracking-[0.08em] text-brand">
+            {{ isZh ? '主办方多租户工作台' : 'ORGANIZER WORKSPACE' }}
           </span>
-          <h1 class="mt-3 mb-0 text-[36px] font-extrabold leading-[1.08] tracking-[-0.03em] text-black sm:text-[52px]">
-            Online Event Management Software to Grow Your Events
+          <h1 class="mt-3 mb-0 text-[34px] font-extrabold leading-[1.1] tracking-[-0.03em] text-ink sm:text-[48px]">
+            {{ isZh ? '创建你的主办方组织，按标准流程发布活动' : 'Launch your organizer workspace and publish live events' }}
           </h1>
-          <p class="mt-5 mb-0 max-w-xl text-[16px] leading-relaxed text-[#39364f]">
-            Publish multi-tier events in minutes, settle globally in 7 currencies, verify QR passes at the gate, and keep every order reconciled with transactional precision.
+          <p class="mt-4 mb-0 max-w-xl text-[15px] leading-relaxed text-ink-2">
+            {{
+              isZh
+                ? '独立管理组织下的场馆库、活动草稿、票档库存与上下架状态机，与其他主办方数据严格隔离。'
+                : 'Manage reusable venues, event drafts, ticket tiers, and publish/unpublish/cancel lifecycles in an isolated tenant workspace.'
+            }}
           </p>
-
-          <div class="mt-8 flex flex-wrap items-center gap-3.5">
-            <button
-              type="button"
-              class="h-12 cursor-pointer rounded-full border-0 bg-[var(--eb-cta)] px-7 text-[15px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)]"
-              @click="handleStartCreating"
-            >
-              {{ auth.isAdmin ? 'Open Organizer Console' : 'Get started for free' }}
-            </button>
-            <button
-              type="button"
-              class="h-12 cursor-pointer rounded-full border-0 bg-white px-7 text-[15px] font-bold text-[#161719] shadow-xs transition hover:bg-canvas"
-              @click="router.push('/')"
-            >
-              Browse live events
-            </button>
+          <div class="mt-7 flex flex-wrap gap-3">
+            <BaseButton size="lg" @click="router.push({ name: 'auth', query: { redirect: '/organizer' } })">
+              {{ isZh ? '登录后进入工作台' : 'Sign in to get started' }}
+            </BaseButton>
+            <BaseButton variant="secondary" size="lg" @click="router.push('/')">
+              {{ isZh ? '浏览在售活动' : 'Browse live events' }}
+            </BaseButton>
           </div>
         </div>
-
         <div class="lg:col-span-6">
-          <div class="overflow-hidden rounded-[20px] bg-[#161719] shadow-[0_18px_42px_rgba(25,22,19,0.14)]">
+          <div class="overflow-hidden rounded-[20px] bg-ink shadow-[0_18px_42px_rgba(25,22,19,0.14)]">
             <img
               src="/posters/poster-outdoor-fest.jpg"
-              alt="Event organizers managing live festival"
-              class="h-[280px] w-full object-cover sm:h-[380px]"
+              alt="Organizer workspace"
+              class="h-[260px] w-full object-cover sm:h-[360px]"
             />
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- All the Organizer Tools You Need -->
-    <section class="eb-container py-16">
-      <div class="max-w-2xl">
-        <h2 class="m-0 text-[30px] font-extrabold leading-[1.12] tracking-[-0.025em] text-[#161719] sm:text-[38px]">
-          All the Organizer Tools You Need to Manage Your Event
-        </h2>
-        <p class="mt-3 mb-0 text-[15px] leading-relaxed text-[#585163]">
-          Everything you need to publish events, sell globally across currencies, scan guests in at the door, and reconcile payouts without spreadsheets.
-        </p>
-      </div>
-
-      <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <div
-          v-for="tool in coreTools"
-          :key="tool.title"
-          class="rounded-[16px] bg-white p-6 shadow-[0_1px_3px_rgba(25,22,19,0.04)] transition hover:shadow-[0_8px_24px_rgba(25,22,19,0.08)]"
-        >
-          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff2ee] text-[#d1410c]">
-            <component :is="tool.icon" class="h-5 w-5" />
+      <!-- Logged-in Multi-Tenant Organizer Workspace -->
+      <section v-else class="space-y-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="m-0 text-[12px] font-extrabold uppercase tracking-[0.08em] text-brand">
+              {{ isZh ? '主办方工作台 · 多租户隔离' : 'ORGANIZER WORKSPACE' }}
+            </p>
+            <h1 class="mt-1 mb-0 text-[28px] font-extrabold tracking-[-0.02em] text-ink sm:text-[34px]">
+              {{ isZh ? '组织、场馆与活动发布' : 'Organizations, Venues & Events' }}
+            </h1>
           </div>
-          <h3 class="mt-4 mb-0 text-[17px] font-extrabold tracking-[-0.015em] text-[#161719]">
-            {{ tool.title }}
-          </h3>
-          <p class="mt-2 mb-0 text-[14px] leading-relaxed text-[#585163]">
-            {{ tool.desc }}
+          <div v-if="organizations.length > 0" class="flex flex-wrap items-center gap-2">
+            <button
+              v-for="org in organizations"
+              :key="org.id"
+              type="button"
+              class="h-9 cursor-pointer rounded-full border px-4 text-[13px] font-bold transition"
+              :class="
+                activeOrgId === org.id
+                  ? 'border-ink bg-ink text-white'
+                  : 'border-line bg-surface text-ink hover:bg-sunken'
+              "
+              @click="activeOrgId = org.id"
+            >
+              {{ org.name }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 1: Create first organization if none -->
+        <BaseCard v-if="!loading && organizations.length === 0">
+          <h2 class="m-0 text-[18px] font-extrabold text-ink">
+            {{ isZh ? '第一步：创建你的主办方组织' : 'Step 1: Create your first organization' }}
+          </h2>
+          <p class="mt-1.5 mb-5 text-[13px] text-ink-3">
+            {{ isZh ? '活动、场馆和票务数据均归属组织，创建后你自动成为 OWNER。' : 'All venues and events belong to an organization. You become its OWNER automatically.' }}
           </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Solutions for Events of All Kinds -->
-    <section class="bg-[var(--eb-sunken)] py-16">
-      <div class="eb-container">
-        <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <h2 class="m-0 text-[28px] font-extrabold tracking-[-0.025em] text-[#161719] sm:text-[34px]">
-            Solutions for events of all kinds and sizes
-          </h2>
-          <button
-            type="button"
-            class="cursor-pointer border-0 bg-transparent p-0 text-[14px] font-bold text-[#d1410c] hover:underline"
-            @click="router.push('/')"
-          >
-            See all live listings →
-          </button>
-        </div>
-
-        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <div
-            v-for="fmt in eventFormats"
-            :key="fmt.label"
-            class="group cursor-pointer overflow-hidden rounded-[16px] bg-white shadow-[0_2px_8px_rgba(25,22,19,0.05)]"
-            @click="router.push({ name: 'discover', query: { city: fmt.city } })"
-          >
-            <div class="aspect-[16/10] overflow-hidden bg-[#161719]">
-              <img
-                :src="fmt.image"
-                :alt="fmt.label"
-                class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-              />
-            </div>
-            <div class="p-4">
-              <p class="m-0 text-[15px] font-bold text-[#161719]">{{ fmt.label }}</p>
-              <p class="mt-1 mb-0 text-[12px] text-[#585163]">Explore events in {{ fmt.city }}</p>
+          <div class="grid max-w-xl gap-3">
+            <input
+              v-model="orgForm.name"
+              type="text"
+              :placeholder="isZh ? '组织名称，例如：深圳声浪厂牌' : 'Organization name, e.g. Soundwave Live'"
+              class="h-11 rounded-[10px] border border-line bg-surface px-3.5 text-[14px] text-ink outline-none focus:border-ink"
+            />
+            <input
+              v-model="orgForm.description"
+              type="text"
+              :placeholder="isZh ? '简介（可选）' : 'Short description (optional)'"
+              class="h-11 rounded-[10px] border border-line bg-surface px-3.5 text-[14px] text-ink outline-none focus:border-ink"
+            />
+            <div>
+              <BaseButton :disabled="submitting" @click="handleCreateOrg">
+                {{ isZh ? '创建组织' : 'Create organization' }}
+              </BaseButton>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
+        </BaseCard>
 
-    <!-- Bottom CTA Card -->
-    <section class="eb-container py-16">
-      <div class="flex flex-col items-start justify-between gap-8 rounded-[20px] bg-[#161719] p-8 text-white sm:p-12 lg:flex-row lg:items-center">
-        <div class="max-w-xl">
-          <h2 class="m-0 text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] sm:text-[36px]">
-            Ready to launch your next event?
-          </h2>
-          <ul class="m-0 mt-4 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-[14px] text-white/80">
-            <li class="flex items-center gap-1.5">
-              <Check class="h-4 w-4 text-[#ceff58]" />
-              <span>Instant CSV catalog upload</span>
-            </li>
-            <li class="flex items-center gap-1.5">
-              <Check class="h-4 w-4 text-[#ceff58]" />
-              <span>Real-time FX settlement</span>
-            </li>
-            <li class="flex items-center gap-1.5">
-              <Check class="h-4 w-4 text-[#ceff58]" />
-              <span>Zero-oversell guarantee</span>
-            </li>
-          </ul>
-        </div>
-        <button
-          type="button"
-          class="h-12 shrink-0 cursor-pointer rounded-full border-0 bg-[#ff5010] px-7 text-[15px] font-bold text-white transition hover:bg-[#d1410c]"
-          @click="handleStartCreating"
-        >
-          {{ auth.isAdmin ? 'Go to Organizer Console' : 'Sign in to Organizer Console' }}
-        </button>
-      </div>
-    </section>
+        <!-- Active Organization Workspace -->
+        <template v-else-if="activeOrgId">
+          <BaseTabs
+            :model-value="activeTab"
+            :tabs="workspaceTabs"
+            @update:model-value="activeTab = $event as 'events' | 'venues'"
+          />
+
+          <!-- Events Tab -->
+          <div v-if="activeTab === 'events'" class="grid gap-6 lg:grid-cols-12">
+            <!-- Create Draft Event Form -->
+            <div class="lg:col-span-5">
+              <BaseCard>
+                <h2 class="m-0 text-[16px] font-extrabold text-ink">
+                  {{ isZh ? '新建活动草稿（DRAFT）' : 'New Draft Event' }}
+                </h2>
+                <p class="mt-1 mb-4 text-[12px] text-ink-3">
+                  {{ isZh ? '新建后处于 DRAFT 状态（不会泄露到首页），配好票档后点「发布」才会对外在售。' : 'Starts as DRAFT (hidden from public). Add at least one tier, then click Publish.' }}
+                </p>
+                <div class="grid gap-3">
+                  <input
+                    v-model="eventForm.title"
+                    type="text"
+                    :placeholder="isZh ? '活动标题 *' : 'Event title *'"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                  />
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <select
+                      v-model="eventForm.eventType"
+                      class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                    >
+                      <option v-for="c in categories" :key="c.code" :value="c.code">
+                        {{ isZh ? c.nameZh : c.nameEn }}
+                      </option>
+                    </select>
+                    <input
+                      v-model="eventForm.performer"
+                      type="text"
+                      :placeholder="isZh ? '艺人 / 嘉宾' : 'Performer / Host'"
+                      class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                  <select
+                    v-model="eventForm.venueId"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                  >
+                    <option :value="null">{{ isZh ? '手动填写场馆（或选下方已建场馆）' : 'Enter venue manually (or pick saved venue)' }}</option>
+                    <option v-for="v in venues" :key="v.id" :value="v.id">
+                      {{ v.name }} · {{ v.city }}
+                    </option>
+                  </select>
+                  <div v-if="!eventForm.venueId" class="grid grid-cols-2 gap-2.5">
+                    <input
+                      v-model="eventForm.venueName"
+                      type="text"
+                      :placeholder="isZh ? '场馆名称 *' : 'Venue name *'"
+                      class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                    />
+                    <input
+                      v-model="eventForm.city"
+                      type="text"
+                      :placeholder="isZh ? '城市 *' : 'City *'"
+                      class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                  <input
+                    v-model="eventForm.eventTime"
+                    type="datetime-local"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px] text-ink outline-none focus:border-ink"
+                  />
+                  <textarea
+                    v-model="eventForm.description"
+                    rows="2"
+                    :placeholder="isZh ? '活动简介（可选）' : 'Description (optional)'"
+                    class="rounded-[10px] border border-line bg-surface p-3 text-[13px] text-ink outline-none focus:border-ink"
+                  />
+                  <BaseButton block :disabled="submitting" @click="handleCreateDraftEvent">
+                    {{ isZh ? '保存为草稿' : 'Create draft' }}
+                  </BaseButton>
+                </div>
+              </BaseCard>
+            </div>
+
+            <!-- Org Events List -->
+            <div class="space-y-4 lg:col-span-7">
+              <BaseEmpty
+                v-if="!loading && events.length === 0"
+                :title="isZh ? '当前组织还没有活动' : 'No events in this organization yet'"
+                :description="isZh ? '在左侧创建第一场草稿活动。' : 'Create your first draft event on the left.'"
+              />
+              <BaseCard v-for="ev in events" :key="ev.id">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <BaseBadge :tone="statusTone(ev.status)">{{ ev.status }}</BaseBadge>
+                      <span class="text-[12px] text-ink-3">#{{ ev.id }} · {{ ev.eventType }}</span>
+                    </div>
+                    <h3 class="mt-2 mb-0 text-[17px] font-extrabold text-ink">{{ ev.title }}</h3>
+                    <p class="mt-1 mb-0 text-[13px] text-ink-3">
+                      {{ ev.venueName }} · {{ ev.city }} · {{ formatEventDate(ev.eventTime) }}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <BaseButton
+                      v-if="ev.status === 'LIVE'"
+                      variant="secondary"
+                      size="sm"
+                      @click="router.push(`/events/${ev.id}`)"
+                    >
+                      {{ isZh ? '查看前台' : 'View live' }}
+                    </BaseButton>
+                    <BaseButton
+                      v-if="ev.status !== 'CANCELED' && ev.status !== 'ENDED'"
+                      variant="ghost"
+                      size="sm"
+                      @click="tierTargetEventId = tierTargetEventId === ev.id ? null : ev.id"
+                    >
+                      {{ isZh ? '+ 配票档' : '+ Add tier' }}
+                    </BaseButton>
+                    <BaseButton
+                      v-if="ev.status === 'DRAFT' || ev.status === 'UNPUBLISHED'"
+                      size="sm"
+                      :disabled="submitting"
+                      @click="handleTransition('publish', ev.id)"
+                    >
+                      {{ isZh ? '发布上线' : 'Publish' }}
+                    </BaseButton>
+                    <BaseButton
+                      v-if="ev.status === 'LIVE'"
+                      variant="secondary"
+                      size="sm"
+                      :disabled="submitting"
+                      @click="handleTransition('unpublish', ev.id)"
+                    >
+                      {{ isZh ? '下架' : 'Unpublish' }}
+                    </BaseButton>
+                    <BaseButton
+                      v-if="ev.status !== 'CANCELED' && ev.status !== 'ENDED'"
+                      variant="danger"
+                      size="sm"
+                      :disabled="submitting"
+                      @click="handleTransition('cancel', ev.id)"
+                    >
+                      {{ isZh ? '取消' : 'Cancel' }}
+                    </BaseButton>
+                  </div>
+                </div>
+
+                <!-- Inline Tier Editor -->
+                <div v-if="tierTargetEventId === ev.id" class="mt-4 rounded-[12px] bg-canvas p-4">
+                  <p class="m-0 mb-3 text-[12px] font-bold text-ink">
+                    {{ isZh ? '为本场活动添加票档（发布前至少需 1 个库存 > 0 的票档）' : 'Add ticket tier (at least 1 tier with stock > 0 required to publish)' }}
+                  </p>
+                  <div class="grid gap-2.5 sm:grid-cols-5">
+                    <input
+                      v-model="tierForm.tierCode"
+                      type="text"
+                      placeholder="GA / VIP"
+                      class="h-9 rounded-[8px] border border-line bg-surface px-2.5 text-[12px]"
+                    />
+                    <input
+                      v-model="tierForm.tierName"
+                      type="text"
+                      :placeholder="isZh ? '票档名称' : 'Tier name'"
+                      class="h-9 rounded-[8px] border border-line bg-surface px-2.5 text-[12px]"
+                    />
+                    <input
+                      v-model.number="tierForm.priceUsd"
+                      type="number"
+                      min="0"
+                      placeholder="USD"
+                      class="h-9 rounded-[8px] border border-line bg-surface px-2.5 text-[12px]"
+                    />
+                    <input
+                      v-model.number="tierForm.stock"
+                      type="number"
+                      min="1"
+                      :placeholder="isZh ? '库存' : 'Stock'"
+                      class="h-9 rounded-[8px] border border-line bg-surface px-2.5 text-[12px]"
+                    />
+                    <BaseButton size="sm" :disabled="submitting" @click="handleAddTier(ev.id)">
+                      {{ isZh ? '保存票档' : 'Save tier' }}
+                    </BaseButton>
+                  </div>
+                </div>
+              </BaseCard>
+            </div>
+          </div>
+
+          <!-- Venues Tab -->
+          <div v-else class="grid gap-6 lg:grid-cols-12">
+            <div class="lg:col-span-5">
+              <BaseCard>
+                <h2 class="m-0 text-[16px] font-extrabold text-ink">
+                  {{ isZh ? '新增可复用场馆' : 'Add Reusable Venue' }}
+                </h2>
+                <div class="mt-4 grid gap-3">
+                  <input
+                    v-model="venueForm.name"
+                    type="text"
+                    :placeholder="isZh ? '场馆名称 *' : 'Venue name *'"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px]"
+                  />
+                  <input
+                    v-model="venueForm.city"
+                    type="text"
+                    :placeholder="isZh ? '城市 *' : 'City *'"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px]"
+                  />
+                  <input
+                    v-model="venueForm.address"
+                    type="text"
+                    :placeholder="isZh ? '详细地址（可选）' : 'Address (optional)'"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px]"
+                  />
+                  <input
+                    v-model.number="venueForm.capacity"
+                    type="number"
+                    min="1"
+                    :placeholder="isZh ? '容纳人数' : 'Capacity'"
+                    class="h-10 rounded-[10px] border border-line bg-surface px-3 text-[13px]"
+                  />
+                  <BaseButton block :disabled="submitting" @click="handleCreateVenue">
+                    {{ isZh ? '保存场馆' : 'Save venue' }}
+                  </BaseButton>
+                </div>
+              </BaseCard>
+            </div>
+            <div class="space-y-3 lg:col-span-7">
+              <BaseEmpty
+                v-if="!loading && venues.length === 0"
+                :title="isZh ? '暂无已建档场馆' : 'No venues saved yet'"
+                :description="isZh ? '建好的场馆可在多场活动中直接复用。' : 'Saved venues can be reused across multiple events.'"
+              />
+              <BaseCard v-for="v in venues" :key="v.id">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 class="m-0 text-[15px] font-extrabold text-ink">{{ v.name }}</h3>
+                    <p class="mt-1 mb-0 text-[13px] text-ink-3">
+                      {{ v.city }}<template v-if="v.address"> · {{ v.address }}</template>
+                    </p>
+                  </div>
+                  <BaseBadge v-if="v.capacity">{{ v.capacity }} {{ isZh ? '人' : 'cap' }}</BaseBadge>
+                </div>
+              </BaseCard>
+            </div>
+          </div>
+        </template>
+      </section>
+    </div>
   </div>
 </template>

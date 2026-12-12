@@ -50,4 +50,18 @@ class MigrationIntegrityTest {
         assertTrue(sql.contains("touch_updated_at()"), "缺少 touch_updated_at 觸發函式");
         assertTrue(sql.contains("trg_events_touch"), "缺少 events.updated_at 觸發器");
     }
+
+    @Test
+    void shouldContainV11OrganizationsVenuesCategoriesAndEventStatus() throws Exception {
+        ClassPathResource resource = new ClassPathResource("db/migration/V11__organizations_venues_and_event_status.sql");
+        assertTrue(resource.exists(), "V11 遷移腳本必須存在");
+
+        String sql = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS organizations"), "缺少 organizations 表");
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS organization_members"), "缺少 organization_members 表");
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS categories"), "缺少 categories 表");
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS venues"), "缺少 venues 表");
+        assertTrue(sql.contains("chk_events_status"), "缺少 events.status CHECK 約束");
+        assertTrue(sql.contains("idx_events_live_listed_time"), "缺少公開在售部分索引");
+    }
 }

@@ -5,12 +5,14 @@
     <select id="findAllEvents" resultType="com.demo.model.Event">
         SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
         FROM events
+        WHERE status = 'LIVE' AND listed = TRUE
         ORDER BY event_time ASC, id ASC
     </select>
     <select id="searchEvents" resultType="com.demo.model.Event">
         SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
         FROM events
         <where>
+            status = 'LIVE' AND listed = TRUE
             <if test="keyword != null and keyword != ''">
                 AND (
                 title ILIKE CONCAT('%', #{keyword}, '%')
@@ -27,6 +29,7 @@
     <select id="findDistinctCities" resultType="java.lang.String">
         SELECT DISTINCT city
         FROM events
+        WHERE status = 'LIVE' AND listed = TRUE
         ORDER BY city ASC
     </select>
     <select id="findEventById" resultType="com.demo.model.Event">

@@ -22,6 +22,10 @@ import type {
   TicketTier,
   WaitingQueueEntry,
   WebhookResult,
+  Organization,
+  Venue,
+  Category,
+  OrganizerEvent,
 } from '../types'
 
 const TOKEN_KEY = 'flashtrade_token'
@@ -270,6 +274,60 @@ export const outboxApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+}
+
+export const organizerApi = {
+  listCategories: () => request<Category[]>('/api/categories'),
+  listMyOrganizations: () => request<Organization[]>('/api/organizations/mine'),
+  createOrganization: (payload: { name: string; description?: string }) =>
+    request<Organization>('/api/organizations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listVenues: (orgId: number) => request<Venue[]>(`/api/organizations/${orgId}/venues`),
+  createVenue: (
+    orgId: number,
+    payload: { name: string; city: string; address?: string; capacity?: number | null; timezone?: string }
+  ) =>
+    request<Venue>(`/api/organizations/${orgId}/venues`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listEvents: (orgId: number) => request<OrganizerEvent[]>(`/api/organizations/${orgId}/events`),
+  createDraftEvent: (
+    orgId: number,
+    payload: {
+      venueId?: number | null
+      title: string
+      eventType: string
+      performer?: string
+      venueName?: string
+      city?: string
+      eventTime: string
+      listed?: boolean
+      imageUrl?: string
+      description?: string
+    }
+  ) =>
+    request<OrganizerEvent>(`/api/organizations/${orgId}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  addTier: (
+    orgId: number,
+    eventId: number,
+    payload: { tierCode: string; tierName: string; priceCents: number; stock: number; limitPerUser: number }
+  ) =>
+    request<string>(`/api/organizations/${orgId}/events/${eventId}/tiers`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  publishEvent: (orgId: number, eventId: number) =>
+    request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/publish`, { method: 'POST' }),
+  unpublishEvent: (orgId: number, eventId: number) =>
+    request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/unpublish`, { method: 'POST' }),
+  cancelEvent: (orgId: number, eventId: number) =>
+    request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/cancel`, { method: 'POST' }),
 }
 
 const CURRENCY_SYMBOLS: Record<string, string> = {

@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.OrganizationMapper">
+
+    <select id="insertOrganization" resultType="java.lang.Long">
+        INSERT INTO organizations (name, slug, description, owner_user_id)
+        VALUES (#{name}, #{slug}, #{description}, #{ownerUserId})
+        RETURNING id
+    </select>
+
+    <insert id="insertMember">
+        INSERT INTO organization_members (organization_id, user_id, role)
+        VALUES (#{organizationId}, #{userId}, #{role})
+        ON CONFLICT (organization_id, user_id) DO UPDATE SET role = EXCLUDED.role
+    </insert>
+
+    <update id="upgradeUserToOrganizer">
+        UPDATE users
+        SET role = 'ORGANIZER'
+        WHERE id = #{userId} AND role = 'USER'
+    </update>
+
+    <select id="findOrganizationById" resultType="com.demo.model.Organization">
+        SELECT id, name, slug, description, owner_user_id, created_at
+        FROM organizations
+        WHERE id = #{id}
+    </select>
+
+    <select id="findOrganizationBySlug" resultType="com.demo.model.Organization">
+        SELECT id, name, slug, description, owner_user_id, created_at
+        FROM organizations
+        WHERE slug = #{slug}
+    </select>
+
+    <select id="findOrganizationsByUserId" resultType="com.demo.model.Organization">
+        SELECT o.id, o.name, o.slug, o.description, o.owner_user_id, o.created_at
+        FROM organizations o
+        JOIN organization_members m ON m.organization_id = o.id
+        WHERE m.user_id = #{userId}
+        ORDER BY o.id ASC
+    </select>
+
+    <select id="findMemberRole" resultType="java.lang.String">
+        SELECT role
+        FROM organization_members
+        WHERE organization_id = #{organizationId} AND user_id = #{userId}
+    </select>
+
+    <select id="findAllCategories" resultType="com.demo.model.Category">
+        SELECT id, code, name_en, name_zh, sort_order
+        FROM categories
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <select id="findCategoryByCode" resultType="com.demo.model.Category">
+        SELECT id, code, name_en, name_zh, sort_order
+        FROM categories
+        WHERE code = LOWER(#{code})
+    </select>
+
+    <select id="insertVenue" resultType="java.lang.Long">
+        INSERT INTO venues (organization_id, name, city, address, capacity, timezone)
+        VALUES (#{organizationId}, #{name}, #{city}, #{address}, #{capacity}, COALESCE(NULLIF(#{timezone}, ''), 'Asia/Shanghai'))
+        RETURNING id
+    </select>
+
+    <select id="findVenueById" resultType="com.demo.model.Venue">
+        SELECT id, organization_id, name, city, address, capacity, timezone, created_at
+        FROM venues
+        WHERE id = #{id}
+    </select>
+
+    <select id="findVenuesByOrganizationId" resultType="com.demo.model.Venue">
+        SELECT id, organization_id, name, city, address, capacity, timezone, created_at
+        FROM venues
+        WHERE organization_id = #{organizationId}
+        ORDER BY id DESC
+    </select>
+
+    <select id="insertDraftEvent" resultType="java.lang.Long">
+        INSERT INTO events (
+            organization_id, venue_id, category_id, external_id, title, event_type,
+            performer, venue_name, city, event_time, status, listed, image_url, description
+        )
+        VALUES (
+            #{organizationId}, #{venueId}, #{categoryId}, #{externalId}, #{title}, #{eventType},
+            #{performer}, #{venueName}, #{city}, #{eventTime}, 'DRAFT', #{listed}, #{imageUrl}, #{description}
+        )
+        RETURNING id
+    </select>
+
+    <select id="findOrgEventByIdForUpdate" resultType="com.demo.model.OrganizerEvent">
+        SELECT id, organization_id, venue_id, category_id, external_id, title, event_type,
+               performer, venue_name, city, event_time, status, published_at, listed, image_url, description
+        FROM events
+        WHERE id = #{eventId}
+        FOR UPDATE
+    </select>
+
+    <select id="findOrgEventById" resultType="com.demo.model.OrganizerEvent">
+        SELECT id, organization_id, venue_id, category_id, external_id, title, event_type,
+               performer, venue_name, city, event_time, status, published_at, listed, image_url, description
+        FROM events
+        WHERE id = #{eventId}
+    </select>
+
+    <select id="findEventsByOrganizationId" resultType="com.demo.model.OrganizerEvent">
+        SELECT id, organization_id, venue_id, category_id, external_id, title, event_type,
+               performer, venue_name, city, event_time, status, published_at, listed, image_url, description
+        FROM events
+        WHERE organization_id = #{organizationId}
+        ORDER BY id DESC
+    </select>
+
+    <select id="countActiveTiersWithStock" resultType="int">
+        SELECT COUNT(*)
+        FROM ticket_tiers
+        WHERE event_id = #{eventId} AND stock &gt; 0
+    </select>
+
+    <select id="countPaidOrdersByEventId" resultType="int">
+        SELECT COUNT(*)
+        FROM orders o
+        JOIN ticket_tiers t ON t.id = o.tier_id
+        WHERE t.event_id = #{eventId} AND o.status = 'PAID'
+    </select>
+
+    <update id="publishEvent">
+        UPDATE events
+        SET status = 'LIVE', published_at = COALESCE(published_at, NOW())
+        WHERE id = #{eventId} AND status IN ('DRAFT', 'UNPUBLISHED')
+    </update>
+
+    <update id="unpublishEvent">
+        UPDATE events
+        SET status = 'UNPUBLISHED'
+        WHERE id = #{eventId} AND status = 'LIVE'
+    </update>
+
+    <update id="cancelEvent">
+        UPDATE events
+        SET status = 'CANCELED'
+        WHERE id = #{eventId} AND status IN ('DRAFT', 'LIVE', 'UNPUBLISHED')
+    </update>
+
+</mapper>
