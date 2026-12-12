@@ -21,11 +21,6 @@ public class EventController {
         this.eventService = eventService;
     }
 
-    @GetMapping("/api/health")
-    public ApiResponse<Map<String, String>> health() {
-        return ApiResponse.ok(Map.of("status", "UP"));
-    }
-
     @GetMapping("/api/events")
     public ApiResponse<List<EventWithTiers>> listEvents(
         @RequestParam(required = false) String keyword,
