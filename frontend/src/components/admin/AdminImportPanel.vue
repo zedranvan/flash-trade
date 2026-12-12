@@ -190,7 +190,7 @@ onMounted(loadBatches)
       </div>
     </div>
 
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <el-upload
         drag
         accept=".csv"
@@ -209,7 +209,7 @@ onMounted(loadBatches)
       </el-upload>
     </div>
 
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <h3 class="mt-0 mb-4 text-base font-bold text-[#161719]">历史导入批次</h3>
       <el-table :data="batches" v-loading="loading" border>
         <el-table-column prop="id" label="批次 ID" width="85" />

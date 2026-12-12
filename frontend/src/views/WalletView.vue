@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import QrcodeVue from 'qrcode.vue'
 import { Refresh, Ticket as TicketIcon, Timer } from '@element-plus/icons-vue'
+import BaseBadge from '../components/base/BaseBadge.vue'
+import BaseButton from '../components/base/BaseButton.vue'
+import BaseEmpty from '../components/base/BaseEmpty.vue'
+import BaseTabs from '../components/base/BaseTabs.vue'
 import {
   formatEventDate,
   formatMoney,
@@ -21,6 +25,11 @@ const auth = useAuthStore()
 const { t } = useI18n()
 
 const activeTab = ref<'tickets' | 'orders' | 'waitlist'>('tickets')
+const walletTabs = computed(() => [
+  { key: 'tickets', label: t('eTicketsTab'), count: tickets.value.length },
+  { key: 'orders', label: t('ordersTab'), count: orders.value.length },
+  { key: 'waitlist', label: t('waitlistTab'), count: waitlist.value.length },
+])
 const loading = ref(false)
 const tickets = ref<Ticket[]>([])
 const orders = ref<Order[]>([])
@@ -188,99 +197,67 @@ onUnmounted(() => {
 
       <template v-else>
         <!-- Clean Eventbrite Underline Tab Switcher -->
-        <div class="mb-7 inline-flex items-center gap-7 border-b border-[var(--eb-border-warm)] pr-2">
-          <button
-            type="button"
-            class="-mb-px cursor-pointer border-0 border-b-2 bg-transparent px-0.5 pb-3 text-[14px] font-bold transition"
-            :class="activeTab === 'tickets' ? 'border-[var(--eb-cta)] text-[#161719]' : 'border-transparent text-[#6f7287] hover:text-[#161719]'"
-            @click="activeTab = 'tickets'"
-          >
-            {{ t('eTicketsTab') }} ({{ tickets.length }})
-          </button>
-          <button
-            type="button"
-            class="-mb-px cursor-pointer border-0 border-b-2 bg-transparent px-0.5 pb-3 text-[14px] font-bold transition"
-            :class="activeTab === 'orders' ? 'border-[var(--eb-cta)] text-[#161719]' : 'border-transparent text-[#6f7287] hover:text-[#161719]'"
-            @click="activeTab = 'orders'"
-          >
-            {{ t('ordersTab') }} ({{ orders.length }})
-          </button>
-          <button
-            type="button"
-            class="-mb-px cursor-pointer border-0 border-b-2 bg-transparent px-0.5 pb-3 text-[14px] font-bold transition"
-            :class="activeTab === 'waitlist' ? 'border-[var(--eb-cta)] text-[#161719]' : 'border-transparent text-[#6f7287] hover:text-[#161719]'"
-            @click="activeTab = 'waitlist'"
-          >
-            {{ t('waitlistTab') }} ({{ waitlist.length }})
-          </button>
+        <div class="mb-7">
+          <BaseTabs
+            :model-value="activeTab"
+            :tabs="walletTabs"
+            @update:model-value="activeTab = $event as 'tickets' | 'orders' | 'waitlist'"
+          />
         </div>
 
         <!-- E-Tickets Tab: Perforated Physical Ticket Stub Cards -->
         <div v-if="activeTab === 'tickets'">
-          <div
+          <BaseEmpty
             v-if="!loading && tickets.length === 0"
-            class="rounded-[16px] bg-white py-14 text-center shadow-[0_1px_3px_rgba(25,22,19,0.04)]"
-          >
-            <p class="m-0 text-[15px] font-bold text-[#161719]">No e-tickets issued yet</p>
-            <p class="mt-1.5 mb-0 text-[13px] text-[#585163]">Reserve and pay for an event to receive your QR gate pass.</p>
-          </div>
+            :title="t('noTicketsYet')"
+            :description="t('noTicketsDesc')"
+          />
 
           <div v-else class="grid gap-6 md:grid-cols-2">
             <div
               v-for="ticket in tickets"
               :key="ticket.id"
-              class="relative flex flex-col justify-between overflow-hidden rounded-[16px] bg-white shadow-[0_3px_14px_rgba(25,22,19,0.06)] sm:flex-row"
+              class="relative flex flex-col justify-between overflow-hidden rounded-[16px] bg-surface shadow-[0_3px_14px_rgba(25,22,19,0.06)] sm:flex-row"
             >
               <div class="flex flex-1 flex-col justify-between p-6">
                 <div>
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#ff5010]">
+                    <span class="text-[11px] font-extrabold uppercase tracking-[0.06em] text-accent">
                       ORDER #{{ ticket.orderId }} · TIER #{{ ticket.tierId }}
                     </span>
-                    <span
-                      class="rounded-[4px] px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em]"
-                      :class="
-                        ticket.status === 'UNUSED'
-                          ? 'bg-[#ceff58] text-[#161719]'
-                          : ticket.status === 'VOID'
-                            ? 'bg-red-50 text-red-700'
-                            : 'bg-[#eceae3] text-[#585163]'
-                      "
+                    <BaseBadge
+                      :tone="ticket.status === 'UNUSED' ? 'highlight' : ticket.status === 'VOID' ? 'danger' : 'neutral'"
                     >
                       {{ ticket.status === 'UNUSED' ? t('validEntry') : ticket.status === 'VOID' ? t('voidRefunded') : t('checkedIn') }}
-                    </span>
+                    </BaseBadge>
                   </div>
 
-                  <p class="mt-4 mb-0 font-mono text-[18px] font-black tracking-wide text-[#161719]">
+                  <p class="mt-4 mb-0 font-mono text-[18px] font-black tracking-wide text-ink">
                     {{ ticket.ticketCode }}
                   </p>
-                  <p class="mt-1.5 mb-0 text-[12px] text-[#585163]">
-                    Issued {{ formatEventDate(ticket.createdAt) }}
+                  <p class="mt-1.5 mb-0 text-[12px] text-ink-3">
+                    {{ t('issuedLabel') }} · {{ formatEventDate(ticket.createdAt) }}
                   </p>
-                  <p v-if="ticket.verifiedAt" class="mt-1 mb-0 text-[12px] font-semibold text-emerald-700">
-                    Verified at {{ ticket.gateId }} · {{ formatEventDate(ticket.verifiedAt) }}
+                  <p v-if="ticket.verifiedAt" class="mt-1 mb-0 text-[12px] font-semibold text-success">
+                    {{ t('verifiedAtLabel') }} {{ ticket.gateId }} · {{ formatEventDate(ticket.verifiedAt) }}
                   </p>
                 </div>
 
                 <div class="mt-5">
-                  <button
-                    type="button"
-                    class="h-8 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-3.5 text-[12px] font-bold text-[#161719] transition hover:bg-[#e5e3da]"
-                    @click="copyCode(ticket.ticketCode)"
-                  >
+                  <BaseButton variant="ghost" size="sm" @click="copyCode(ticket.ticketCode)">
                     {{ t('copyTicketCode') }}
-                  </button>
+                  </BaseButton>
                 </div>
               </div>
 
               <!-- Perforated tear line with semicircular punch notches -->
-              <div class="relative flex flex-col items-center justify-center border-t border-dashed border-[#d9d5cb] bg-[#faf9f5] p-6 sm:w-[172px] sm:border-l sm:border-t-0">
-                <span class="pointer-events-none hidden h-5 w-5 rounded-full bg-[var(--eb-bg)] sm:absolute sm:-left-2.5 sm:-top-2.5 sm:block" />
-                <span class="pointer-events-none hidden h-5 w-5 rounded-full bg-[var(--eb-bg)] sm:absolute sm:-bottom-2.5 sm:-left-2.5 sm:block" />
-                <div class="rounded-lg bg-white p-2 shadow-xs">
+              <div class="relative flex flex-col items-center justify-center border-t border-dashed border-line bg-[#faf9f5] p-6 sm:w-[172px] sm:border-l sm:border-t-0">
+                <span class="pointer-events-none hidden h-5 w-5 rounded-full bg-canvas sm:absolute sm:-left-2.5 sm:-top-2.5 sm:block" />
+                <span class="pointer-events-none hidden h-5 w-5 rounded-full bg-canvas sm:absolute sm:-bottom-2.5 sm:-left-2.5 sm:block" />
+                <div class="rounded-lg bg-surface p-2 shadow-xs">
                   <QrcodeVue :value="ticket.ticketCode" :size="104" foreground="#161719" level="M" />
                 </div>
-                <span class="mt-2.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#6f7287]">{{ t('scanAtGate') }}</span>
+                <span class="mt-2.5 text-[10px] font-bold uppercase tracking-[0.06em] text-ink-3">{{ t('scanAtGate') }}</span>
               </div>
             </div>
           </div>
@@ -288,22 +265,21 @@ onUnmounted(() => {
 
         <!-- Orders Tab -->
         <div v-else-if="activeTab === 'orders'">
-          <div
+          <BaseEmpty
             v-if="!loading && orders.length === 0"
-            class="rounded-[16px] bg-white py-14 text-center shadow-[0_1px_3px_rgba(25,22,19,0.04)]"
-          >
-            <p class="m-0 text-[15px] font-bold text-[#161719]">No orders yet</p>
-          </div>
+            :title="t('noOrdersYet')"
+            :description="t('noOrdersDesc')"
+          />
 
           <div v-else class="space-y-4">
             <div
               v-for="o in orders"
               :key="o.id"
-              class="flex flex-col justify-between gap-4 rounded-[16px] bg-white p-5 shadow-[0_1px_4px_rgba(25,22,19,0.05)] sm:flex-row sm:items-center sm:px-6"
+              class="flex flex-col justify-between gap-4 rounded-[16px] bg-surface p-5 shadow-[0_1px_4px_rgba(25,22,19,0.05)] sm:flex-row sm:items-center sm:px-6"
             >
               <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2.5">
-                  <span class="text-[16px] font-extrabold text-[#161719]">Order #{{ o.id }}</span>
+                  <span class="text-[16px] font-extrabold text-ink">Order #{{ o.id }}</span>
                   <span
                     class="rounded-[4px] px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em]"
                     :class="orderBadgeClass(o.status)"
@@ -312,47 +288,39 @@ onUnmounted(() => {
                   </span>
                   <span
                     v-if="o.status === 'CREATED'"
-                    class="inline-flex items-center gap-1 rounded-full bg-[#fff2ee] px-2.5 py-0.5 text-[12px] font-bold text-[#d1410c]"
+                    class="inline-flex items-center gap-1 rounded-full bg-[#fff2ee] px-2.5 py-0.5 text-[12px] font-bold text-brand"
                   >
                     <Timer class="h-3.5 w-3.5" />
-                    Expires in {{ countdownText(o.expireAt) }}
+                    {{ t('expiresIn') }} {{ countdownText(o.expireAt) }}
                   </span>
                 </div>
-                <p class="m-0 text-[13px] text-[#585163]">
-                  Tier #{{ o.tierId }} · {{ o.quantity }} {{ o.quantity > 1 ? 'tickets' : 'ticket' }} · Placed {{ formatEventDate(o.createdAt) }}
-                  <span v-if="o.discountCents"> · Saved {{ formatMoney(o.discountCents) }}</span>
+                <p class="m-0 text-[13px] text-ink-3">
+                  Tier #{{ o.tierId }} · {{ o.quantity }} {{ o.quantity > 1 ? 'tickets' : 'ticket' }} · {{ formatEventDate(o.createdAt) }}
+                  <span v-if="o.discountCents"> · -{{ formatMoney(o.discountCents) }}</span>
                   <span v-if="o.currency && o.currency !== 'USD'">
-                    · Locked 1 USD = {{ o.fxRate }} {{ o.currency }} (Base {{ formatMoney(o.totalCents) }})
+                    · 1 USD = {{ o.fxRate }} {{ o.currency }} ({{ formatMoney(o.totalCents) }})
                   </span>
                 </p>
               </div>
 
               <div class="flex flex-wrap items-center gap-3">
-                <span class="text-[19px] font-extrabold text-[#161719]">{{ formatOrderPayAmount(o) }}</span>
+                <span class="text-[19px] font-extrabold text-ink">{{ formatOrderPayAmount(o) }}</span>
                 <template v-if="o.status === 'CREATED'">
-                  <button
-                    type="button"
-                    class="h-9 cursor-pointer rounded-full border-0 bg-[var(--eb-cta)] px-4 text-[13px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)]"
-                    @click="handlePay(o.id)"
-                  >
+                  <BaseButton variant="primary" size="sm" @click="handlePay(o.id)">
                     {{ t('payNow') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="h-9 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
-                    @click="handleCancelOrder(o.id)"
-                  >
+                  </BaseButton>
+                  <BaseButton variant="ghost" size="sm" @click="handleCancelOrder(o.id)">
                     {{ t('cancelBtn') }}
-                  </button>
+                  </BaseButton>
                 </template>
-                <button
+                <BaseButton
                   v-else-if="o.status === 'PAID'"
-                  type="button"
-                  class="h-9 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
+                  variant="ghost"
+                  size="sm"
                   @click="handleRefundOrder(o.id)"
                 >
                   {{ t('requestRefund') }}
-                </button>
+                </BaseButton>
               </div>
             </div>
           </div>
@@ -360,61 +328,52 @@ onUnmounted(() => {
 
         <!-- Waitlist Tab -->
         <div v-else>
-          <div
+          <BaseEmpty
             v-if="!loading && waitlist.length === 0"
-            class="rounded-[16px] bg-white py-14 text-center shadow-[0_1px_3px_rgba(25,22,19,0.04)]"
-          >
-            <p class="m-0 text-[15px] font-bold text-[#161719]">No active waitlist entries</p>
-            <p class="mt-1.5 mb-0 text-[13px] text-[#585163]">Join any sold-out tier to be automatically allocated released inventory.</p>
-          </div>
+            :title="t('noWaitlistYet')"
+            :description="t('noWaitlistDesc')"
+          />
 
           <div v-else class="space-y-3">
             <div
               v-for="w in waitlist"
               :key="w.id"
-              class="flex flex-wrap items-center justify-between gap-4 rounded-[16px] bg-white p-5 shadow-[0_1px_4px_rgba(25,22,19,0.05)]"
+              class="flex flex-wrap items-center justify-between gap-4 rounded-[16px] bg-surface p-5 shadow-[0_1px_4px_rgba(25,22,19,0.05)]"
             >
               <div>
-                <p class="m-0 text-[15px] font-extrabold text-[#161719]">
+                <p class="m-0 text-[15px] font-extrabold text-ink">
                   Queue #{{ w.id }} · Tier #{{ w.tierId }} · {{ w.quantity }} {{ w.quantity > 1 ? 'tickets' : 'ticket' }}
                 </p>
-                <p class="mt-1 mb-0 text-[13px] text-[#585163]">
-                  Joined {{ formatEventDate(w.createdAt) }}
-                  <span v-if="w.allocatedOrderId" class="font-bold text-emerald-700">
-                    · Auto-allocated Order #{{ w.allocatedOrderId }}
+                <p class="mt-1 mb-0 text-[13px] text-ink-3">
+                  {{ t('joinedLabel') }} · {{ formatEventDate(w.createdAt) }}
+                  <span v-if="w.allocatedOrderId" class="font-bold text-success">
+                    · Order #{{ w.allocatedOrderId }}
                   </span>
                 </p>
               </div>
 
               <div class="flex items-center gap-2.5">
-                <span
-                  class="rounded-[4px] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.04em]"
-                  :class="
-                    w.status === 'ALLOCATED'
-                      ? 'bg-[#ceff58] text-[#161719]'
-                      : w.status === 'WAITING'
-                        ? 'bg-amber-50 text-amber-800'
-                        : 'bg-[#f0efe9] text-[#585163]'
-                  "
+                <BaseBadge
+                  :tone="w.status === 'ALLOCATED' ? 'highlight' : w.status === 'WAITING' ? 'brand' : 'neutral'"
                 >
                   {{ w.status }}
-                </span>
-                <button
+                </BaseBadge>
+                <BaseButton
                   v-if="w.status === 'ALLOCATED'"
-                  type="button"
-                  class="h-9 cursor-pointer rounded-full border-0 bg-[var(--eb-cta)] px-4 text-[13px] font-bold text-white transition hover:bg-[var(--eb-cta-hover)]"
+                  variant="primary"
+                  size="sm"
                   @click="activeTab = 'orders'"
                 >
-                  Complete payment
-                </button>
-                <button
+                  {{ t('completePayment') }}
+                </BaseButton>
+                <BaseButton
                   v-if="w.status === 'WAITING'"
-                  type="button"
-                  class="h-9 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
+                  variant="ghost"
+                  size="sm"
                   @click="handleCancelWaitlist(w.id)"
                 >
-                  Leave queue
-                </button>
+                  {{ t('leaveQueue') }}
+                </BaseButton>
               </div>
             </div>
           </div>

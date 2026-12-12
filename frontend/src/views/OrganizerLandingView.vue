@@ -81,7 +81,7 @@ function handleStartCreating() {
             </button>
             <button
               type="button"
-              class="h-12 cursor-pointer rounded-full border-0 bg-white px-7 text-[15px] font-bold text-[#161719] shadow-xs transition hover:bg-[#f8f7fa]"
+              class="h-12 cursor-pointer rounded-full border-0 bg-white px-7 text-[15px] font-bold text-[#161719] shadow-xs transition hover:bg-canvas"
               @click="router.push('/')"
             >
               Browse live events

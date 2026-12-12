@@ -75,27 +75,27 @@ onMounted(loadAll)
     </div>
 
     <div v-if="stats" class="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-      <div class="rounded-xl border border-[#eeedf2] bg-white p-4">
+      <div class="rounded-xl border border-line bg-white p-4">
         <p class="m-0 text-xs font-medium text-[#6f7287]">上线活动数</p>
         <p class="mt-2 mb-0 text-2xl font-extrabold text-[#161719]">{{ stats.totalEvents }}</p>
       </div>
-      <div class="rounded-xl border border-[#eeedf2] bg-white p-4">
+      <div class="rounded-xl border border-line bg-white p-4">
         <p class="m-0 text-xs font-medium text-[#6f7287]">总余票库存</p>
         <p class="mt-2 mb-0 text-2xl font-extrabold text-[#161719]">{{ stats.totalRemainingStock }}</p>
       </div>
-      <div class="rounded-xl border border-[#eeedf2] bg-white p-4">
+      <div class="rounded-xl border border-line bg-white p-4">
         <p class="m-0 text-xs font-medium text-[#6f7287]">已支付订单</p>
         <p class="mt-2 mb-0 text-2xl font-extrabold text-[#161719]">{{ stats.totalPaidOrders }}</p>
       </div>
-      <div class="rounded-xl border border-[#eeedf2] bg-white p-4">
+      <div class="rounded-xl border border-line bg-white p-4">
         <p class="m-0 text-xs font-medium text-[#6f7287]">成交总营收</p>
         <p class="mt-2 mb-0 text-2xl font-extrabold text-[#d1410c]">{{ formatMoney(stats.totalRevenueCents) }}</p>
       </div>
-      <div class="rounded-xl border border-[#eeedf2] bg-white p-4">
+      <div class="rounded-xl border border-line bg-white p-4">
         <p class="m-0 text-xs font-medium text-[#6f7287]">已签发电子票</p>
         <p class="mt-2 mb-0 text-2xl font-extrabold text-[#161719]">{{ stats.totalIssuedTickets }}</p>
       </div>
-      <div class="rounded-xl border border-[#eeedf2] bg-white p-4">
+      <div class="rounded-xl border border-line bg-white p-4">
         <p class="m-0 text-xs font-medium text-[#6f7287]">已入场核销</p>
         <p class="mt-2 mb-0 text-2xl font-extrabold text-emerald-700">{{ stats.totalVerifiedTickets }}</p>
       </div>
@@ -103,7 +103,7 @@ onMounted(loadAll)
 
     <div class="grid gap-6 lg:grid-cols-2">
       <!-- Rate Limit Metrics -->
-      <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+      <div class="rounded-2xl border border-line bg-white p-5">
         <div class="mb-4 flex items-center justify-between">
           <h3 class="m-0 text-base font-bold text-[#161719]">接口限流与本地降级监控</h3>
           <el-tag :type="(rateLimits?.redisFallbackCount || 0) > 0 ? 'warning' : 'success'" size="small">
@@ -123,7 +123,7 @@ onMounted(loadAll)
       </div>
 
       <!-- Slow SQL Monitor -->
-      <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+      <div class="rounded-2xl border border-line bg-white p-5">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 class="m-0 text-base font-bold text-[#161719]">MyBatis 慢 SQL 监测</h3>
           <div class="flex gap-2">
@@ -155,7 +155,7 @@ onMounted(loadAll)
     </div>
 
     <!-- Multi-Currency FX Rates Management -->
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="m-0 text-base font-bold text-[#161719]">多币种汇率管理 (Frankfurter API)</h3>

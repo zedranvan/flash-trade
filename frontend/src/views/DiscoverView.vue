@@ -206,7 +206,7 @@ function goDetail(id: number) {
 }
 
 async function copyShareLink(eventItem: EventWithTiers) {
-  const url = `${window.location.origin}/#/events/${eventItem.event.id}`
+  const url = `${window.location.origin}/events/${eventItem.event.id}`
   try {
     await navigator.clipboard.writeText(url)
     ElMessage.success('Event link copied to clipboard')
@@ -549,7 +549,7 @@ onMounted(fetchAll)
     <!-- Popular Cities Sunken Band -->
     <section v-if="cities.length" class="bg-[var(--eb-sunken)] py-12">
       <div class="eb-container">
-        <h2 class="m-0 mb-5 text-[22px] font-extrabold tracking-[-0.02em] text-[#1e0a3c]">{{ t('popularCities') }}</h2>
+        <h2 class="m-0 mb-5 text-[22px] font-extrabold tracking-[-0.02em] text-ink">{{ t('popularCities') }}</h2>
         <div class="flex flex-wrap gap-3">
           <button
             v-for="c in cities"

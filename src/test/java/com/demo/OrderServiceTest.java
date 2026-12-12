@@ -58,11 +58,31 @@ class OrderServiceTest {
     void resetData() {
         jdbcTemplate.execute("DELETE FROM waiting_queue");
         jdbcTemplate.execute("DELETE FROM promo_code_usages");
+        jdbcTemplate.execute("DELETE FROM ledger_entries");
         jdbcTemplate.execute("DELETE FROM tickets");
         jdbcTemplate.execute("DELETE FROM orders");
         jdbcTemplate.execute("DELETE FROM user_ticket_limits");
         jdbcTemplate.execute("DELETE FROM ticket_tiers");
         jdbcTemplate.execute("DELETE FROM events");
+
+        // 配合 V10 user_id 外鍵約束：預先確保測試用戶存在於 users 表
+        List<Long> testUserIds = new ArrayList<>(List.of(1001L, 3001L, 3002L, 4001L, 4002L, 9999L));
+        for (int i = 0; i < 20; i++) {
+            testUserIds.add(2000L + i);
+        }
+        for (Long uid : testUserIds) {
+            jdbcTemplate.update(
+                """
+                INSERT INTO users (id, username, password_hash, display_name, role)
+                VALUES (?, ?, 'test_hash', ?, 'USER')
+                ON CONFLICT (id) DO NOTHING
+                """,
+                uid,
+                "test_user_" + uid,
+                "Test User " + uid
+            );
+        }
+        jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM users), 1))");
 
         Long eventId = jdbcTemplate.queryForObject(
             """

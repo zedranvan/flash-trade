@@ -105,7 +105,7 @@ onMounted(() => {
   <div class="space-y-6">
     <div class="grid gap-6 lg:grid-cols-2">
       <!-- Gate Check-In Console -->
-      <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+      <div class="rounded-2xl border border-line bg-white p-5">
         <div class="mb-4 flex items-center gap-2">
           <Checked class="h-5 w-5 text-[#d1410c]" />
           <h3 class="m-0 text-base font-bold text-[#161719]">现场闸机核销台（防重复刷票）</h3>
@@ -148,7 +148,7 @@ onMounted(() => {
       </div>
 
       <!-- Promo Codes -->
-      <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+      <div class="rounded-2xl border border-line bg-white p-5">
         <div class="mb-4 flex items-center justify-between">
           <h3 class="m-0 text-base font-bold text-[#161719]">限时优惠码管理</h3>
           <el-button type="primary" size="small" :icon="Plus" @click="promoVisible = true">新增优惠码</el-button>
@@ -176,7 +176,7 @@ onMounted(() => {
     </div>
 
     <!-- Admin Audit Logs -->
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <div class="mb-4 flex items-center justify-between">
         <div>
           <h3 class="m-0 text-base font-bold text-[#161719]">管理员操作审计日志</h3>

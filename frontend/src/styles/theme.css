@@ -1,6 +1,22 @@
 @import "tailwindcss/theme.css";
 @import "tailwindcss/utilities.css";
 
+@theme {
+  --color-ink: #161719;
+  --color-ink-2: #39364f;
+  --color-ink-3: #6f7287;
+  --color-line: #e2ded5;
+  --color-canvas: #f5f5f0;
+  --color-sunken: #eceae3;
+  --color-surface: #ffffff;
+  --color-brand: #d1410c;
+  --color-brand-hover: #9f2c15;
+  --color-accent: #ff5010;
+  --color-success: #0f7b4a;
+  --color-danger: #c62828;
+  --color-highlight: #ceff58;
+}
+
 :root {
   --eb-bg: #f5f5f0;
   --eb-sunken: #eceae3;

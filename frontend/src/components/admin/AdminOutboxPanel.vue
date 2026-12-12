@@ -118,7 +118,7 @@ onMounted(loadAll)
     </div>
 
     <!-- Signed Webhook Live Simulator -->
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <div class="mb-3 flex items-center gap-2">
         <Promotion class="h-4 w-4 text-[#d1410c]" />
         <h3 class="m-0 text-base font-bold text-[#161719]">第三方支付签名回调演练（HMAC-SHA256）</h3>
@@ -140,7 +140,7 @@ onMounted(loadAll)
     </div>
 
     <!-- Outbox Events Table -->
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h3 class="m-0 text-base font-bold text-[#161719]">Outbox 异步事件队列</h3>
         <el-select
@@ -207,7 +207,7 @@ onMounted(loadAll)
     </div>
 
     <!-- Webhook Audit Logs -->
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <h3 class="m-0 mb-4 text-base font-bold text-[#161719]">最近 20 条支付回调审计日志</h3>
       <el-table :data="webhookLogs" size="small" border empty-text="暂无支付 Webhook 回调记录">
         <el-table-column prop="webhookId" label="Webhook ID" min-width="160" show-overflow-tooltip />

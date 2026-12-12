@@ -114,7 +114,7 @@ onUnmounted(() => {
           class="eb-search-pill hidden max-w-[540px] flex-1 items-center pl-4 pr-1.5 md:flex"
           @submit.prevent="submitSearch"
         >
-          <Search class="mr-2.5 h-4 w-4 shrink-0 text-[#4b4d63]" />
+          <Search class="mr-2.5 h-4 w-4 shrink-0 text-ink-2" />
           <input
             v-model="keyword"
             type="text"
@@ -128,7 +128,7 @@ onUnmounted(() => {
               type="button"
               class="inline-flex h-9 max-w-[155px] cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-2 text-[14px] font-medium text-[#161719] transition hover:bg-[#f5f5f0]"
             >
-              <Location class="h-4 w-4 shrink-0 text-[#4b4d63]" />
+              <Location class="h-4 w-4 shrink-0 text-ink-2" />
               <span class="truncate">{{ city || t('allCities') }}</span>
               <ArrowDown class="h-3.5 w-3.5 shrink-0 text-[#6f7287]" />
             </button>
@@ -226,7 +226,7 @@ onUnmounted(() => {
               type="button"
               class="ml-0.5 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#d5d2c8] bg-white px-2.5 text-[13px] font-semibold text-[#161719] sm:h-10 sm:px-3.5 sm:text-[14px]"
             >
-              <UserIcon class="h-4 w-4 shrink-0 text-[#4b4d63]" />
+              <UserIcon class="h-4 w-4 shrink-0 text-ink-2" />
               <span class="hidden max-w-24 truncate sm:inline">{{ auth.user?.displayName }}</span>
             </button>
             <template #dropdown>
@@ -258,7 +258,7 @@ onUnmounted(() => {
         class="flex h-11 w-full items-center rounded-full border border-[#d5d2c8] bg-white pl-3.5 pr-1.5 shadow-xs"
         @submit.prevent="submitSearch"
       >
-        <Search class="mr-2 h-4 w-4 shrink-0 text-[#4b4d63]" />
+        <Search class="mr-2 h-4 w-4 shrink-0 text-ink-2" />
         <input
           v-model="keyword"
           type="text"

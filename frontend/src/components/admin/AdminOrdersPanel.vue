@@ -117,7 +117,7 @@ onMounted(() => {
       </el-button>
     </div>
 
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <div class="mb-4 flex flex-wrap items-center gap-3">
         <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 150px" @change="handleSearch">
           <el-option label="待支付 CREATED" value="CREATED" />
@@ -194,7 +194,7 @@ onMounted(() => {
     </div>
 
     <!-- Immutable Append-Only Financial Ledger -->
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-5">
+    <div class="rounded-2xl border border-line bg-white p-5">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="m-0 text-base font-bold text-[#161719]">不可变资金流水账本（Append-Only Ledger）</h3>

@@ -142,7 +142,7 @@ onMounted(loadEvents)
       </div>
     </div>
 
-    <div class="rounded-2xl border border-[#eeedf2] bg-white p-4">
+    <div class="rounded-2xl border border-line bg-white p-4">
       <el-table :data="events" v-loading="loading" row-key="event.id" border>
         <el-table-column type="expand">
           <template #default="{ row }">

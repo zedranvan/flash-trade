@@ -131,7 +131,7 @@ async function handleSubmit() {
       <div class="space-y-3">
         <button
           type="button"
-          class="flex h-11 w-full cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-[14px] font-semibold text-[#161719] transition hover:bg-[#f8f7fa]"
+          class="flex h-11 w-full cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-[14px] font-semibold text-[#161719] transition hover:bg-canvas"
           @click="mode = mode === 'login' ? 'register' : 'login'"
         >
           {{ mode === 'login' ? 'Create a new account' : 'Already have an account? Sign in' }}
@@ -143,7 +143,7 @@ async function handleSubmit() {
       </p>
     </div>
 
-    <footer class="border-t border-[#eeedf2] py-5 text-center text-[12px] text-[#6f7287]">
+    <footer class="border-t border-line py-5 text-center text-[12px] text-[#6f7287]">
       © 2026 FlashTrade Ticketing
     </footer>
   </div>

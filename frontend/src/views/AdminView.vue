@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { getCurrentInstance, ref } from 'vue'
 import {
   DataAnalysis,
   Calendar,
@@ -8,12 +8,18 @@ import {
   Monitor,
   Connection,
 } from '@element-plus/icons-vue'
+import { registerAdminElementPlus } from '../plugins/element-plus-admin'
 import AdminOverviewPanel from '../components/admin/AdminOverviewPanel.vue'
 import AdminEventsPanel from '../components/admin/AdminEventsPanel.vue'
 import AdminImportPanel from '../components/admin/AdminImportPanel.vue'
 import AdminOrdersPanel from '../components/admin/AdminOrdersPanel.vue'
 import AdminOutboxPanel from '../components/admin/AdminOutboxPanel.vue'
 import AdminGovernancePanel from '../components/admin/AdminGovernancePanel.vue'
+
+const instance = getCurrentInstance()
+if (instance) {
+  registerAdminElementPlus(instance.appContext.app)
+}
 
 type SectionKey = 'overview' | 'events' | 'imports' | 'orders' | 'outbox' | 'governance'
 const activeSection = ref<SectionKey>('imports')
@@ -33,7 +39,7 @@ const menuItems: Array<{ key: SectionKey; label: string; icon: unknown }> = [
     <div class="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-6 lg:flex-row lg:px-8">
       <!-- Element Plus Enterprise Sidebar -->
       <aside class="w-full shrink-0 lg:w-60">
-        <div class="sticky top-24 overflow-hidden rounded-2xl border border-[#eeedf2] bg-white p-3">
+        <div class="sticky top-24 overflow-hidden rounded-2xl border border-line bg-white p-3">
           <p class="mb-2 mt-1 px-3 text-[11px] font-bold uppercase tracking-wider text-[#6f7287]">
             Organizer Console
           </p>
