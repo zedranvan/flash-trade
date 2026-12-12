@@ -241,3 +241,22 @@ export interface WebhookResult {
   outboxEventId: number | null
   message: string
 }
+
+export interface LedgerEntry {
+  id: number
+  orderId: number
+  userId: number
+  entryType: 'PAYMENT_IN' | 'REFUND_OUT' | string
+  usdCents: number
+  currency: string
+  fxRate: number
+  amountMinor: number
+  referenceNo: string | null
+  note: string | null
+  createdAt: string
+}
+
+export interface LedgerSnapshot {
+  page: PageResult<LedgerEntry>
+  netUsdCents: number
+}

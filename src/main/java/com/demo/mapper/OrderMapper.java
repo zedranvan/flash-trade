@@ -52,6 +52,8 @@ public interface OrderMapper {
 
     Order findById(@Param("id") Long id);
 
+    Order findByIdForUpdate(@Param("id") Long id);
+
     Order findByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);
 
     List<Order> findByUserId(@Param("userId") Long userId);
@@ -65,6 +67,8 @@ public interface OrderMapper {
     );
 
     int markCancelled(@Param("id") Long id);
+
+    int markRefunded(@Param("id") Long id, @Param("reason") String reason);
 
     int markExpired(@Param("id") Long id);
 

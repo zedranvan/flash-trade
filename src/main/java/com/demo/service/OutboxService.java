@@ -79,6 +79,9 @@ public class OutboxService {
             case "LATE_PAYMENT_REFUND" ->
                 log.warn("[Outbox 消費] 已觸發遲到付款原路退款對帳任務 aggregateId={} payload={}",
                     event.aggregateId(), event.payload());
+            case "ORDER_REFUNDED" ->
+                log.info("[Outbox 消費] 已發送退款成功憑證與原路退回通知 aggregateId={} payload={}",
+                    event.aggregateId(), event.payload());
             default ->
                 log.info("[Outbox 消費] 處理事件 type={} aggregateId={}", event.eventType(), event.aggregateId());
         }

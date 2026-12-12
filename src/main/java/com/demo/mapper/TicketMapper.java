@@ -17,6 +17,10 @@ public interface TicketMapper {
 
     List<Ticket> findByOrderId(@Param("orderId") Long orderId);
 
+    List<Ticket> findByOrderIdForUpdate(@Param("orderId") Long orderId);
+
+    int voidUnusedTicketsByOrder(@Param("orderId") Long orderId);
+
     List<Ticket> findByUserId(@Param("userId") Long userId);
 
     Ticket findByCode(@Param("ticketCode") String ticketCode);

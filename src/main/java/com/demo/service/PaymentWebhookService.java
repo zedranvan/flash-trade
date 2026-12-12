@@ -1,6 +1,7 @@
 package com.demo.service;
 
 import com.demo.common.BizException;
+import com.demo.mapper.LedgerMapper;
 import com.demo.mapper.OrderMapper;
 import com.demo.mapper.OutboxMapper;
 import com.demo.model.Order;
@@ -44,6 +45,12 @@ public class PaymentWebhookService {
     private final String webhookSecret;
     private final long maxSkewSeconds;
     private final int expireGraceSeconds;
+    private LedgerMapper ledgerMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLedgerMapper(LedgerMapper ledgerMapper) {
+        this.ledgerMapper = ledgerMapper;
+    }
 
     public PaymentWebhookService(
         OrderMapper orderMapper,
@@ -144,6 +151,15 @@ public class PaymentWebhookService {
         int updated = orderMapper.markPaidAllowingGrace(orderId, paymentNo, expireGraceSeconds);
         if (updated == 1) {
             checkInService.issueTicketsForOrder(order);
+            if (ledgerMapper != null) {
+                String cur = (order.currency() == null || order.currency().isBlank()) ? "USD" : order.currency();
+                java.math.BigDecimal rate = order.fxRate() == null ? java.math.BigDecimal.ONE : order.fxRate();
+                long minor = order.payAmountMinor() == null ? order.totalCents() : order.payAmountMinor();
+                ledgerMapper.insertEntry(
+                    orderId, order.userId(), "PAYMENT_IN",
+                    order.totalCents().longValue(), cur, rate, minor, paymentNo, "WEBHOOK_PAY"
+                );
+            }
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("orderId", orderId);
             payload.put("userId", order.userId());

@@ -52,6 +52,13 @@
     WHERE id = #{id}
   </select>
 
+  <select id="findByIdForUpdate" resultType="com.demo.model.Order">
+    SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
+    FROM orders
+    WHERE id = #{id}
+    FOR UPDATE
+  </select>
+
   <select id="findByIdempotencyKey" resultType="com.demo.model.Order">
     SELECT id, user_id, tier_id, quantity, total_cents, promo_code_id, discount_cents, status, idempotency_key, payment_no, created_at, expire_at, paid_at, currency, fx_rate, pay_amount_minor
     FROM orders
@@ -86,6 +93,12 @@
     UPDATE orders
     SET status = 'CANCELLED'
     WHERE id = #{id} AND status = 'CREATED'
+  </update>
+
+  <update id="markRefunded">
+    UPDATE orders
+    SET status = 'REFUNDED', refunded_at = NOW(), refund_reason = #{reason}
+    WHERE id = #{id} AND status = 'PAID'
   </update>
 
   <update id="markExpired">

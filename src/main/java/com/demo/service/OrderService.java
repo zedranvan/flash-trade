@@ -2,6 +2,7 @@ package com.demo.service;
 
 import com.demo.common.BizException;
 import com.demo.mapper.EventMapper;
+import com.demo.mapper.LedgerMapper;
 import com.demo.mapper.OrderMapper;
 import com.demo.model.FxRate;
 import com.demo.model.Order;
@@ -34,6 +35,12 @@ public class OrderService {
     private final WaitlistService waitlistService;
     private final FxRateService fxRateService;
     private final int expireSeconds;
+    private LedgerMapper ledgerMapper;
+
+    @Autowired(required = false)
+    public void setLedgerMapper(LedgerMapper ledgerMapper) {
+        this.ledgerMapper = ledgerMapper;
+    }
 
     public OrderService(
         OrderMapper orderMapper,
@@ -235,6 +242,15 @@ public class OrderService {
             throw new BizException(409, "訂單已過期、已取消或已完成支付，無法重複支付");
         }
         checkInService.issueTicketsForOrder(order);
+        if (ledgerMapper != null) {
+            String cur = (order.currency() == null || order.currency().isBlank()) ? "USD" : order.currency();
+            java.math.BigDecimal rate = order.fxRate() == null ? java.math.BigDecimal.ONE : order.fxRate();
+            long minor = order.payAmountMinor() == null ? order.totalCents() : order.payAmountMinor();
+            ledgerMapper.insertEntry(
+                order.id(), order.userId(), "PAYMENT_IN",
+                order.totalCents().longValue(), cur, rate, minor, paymentNo, "DIRECT_PAY"
+            );
+        }
         return orderMapper.findById(orderId);
     }
 

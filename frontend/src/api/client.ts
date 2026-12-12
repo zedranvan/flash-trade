@@ -9,6 +9,7 @@ import type {
   FxSyncResult,
   ImportBatch,
   ImportRowError,
+  LedgerSnapshot,
   Order,
   OutboxEvent,
   PageResult,
@@ -111,6 +112,11 @@ export const orderApi = {
   cancel: (orderId: number) =>
     request<Order>(`/api/orders/${orderId}/cancel`, {
       method: 'POST',
+    }),
+  refund: (orderId: number, reason?: string) =>
+    request<Order>(`/api/orders/${orderId}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason?.trim() || 'USER_REQUESTED' }),
     }),
 }
 
@@ -228,6 +234,13 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  refundOrder: (orderId: number, reason?: string) =>
+    request<Order>(`/api/admin/orders/${orderId}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason?.trim() || 'ADMIN_REFUND' }),
+    }),
+  ledger: (page = 1, size = 15) =>
+    request<LedgerSnapshot>(`/api/admin/ledger?page=${page}&size=${size}`),
 }
 
 export const fxApi = {

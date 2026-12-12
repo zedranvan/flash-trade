@@ -15,6 +15,21 @@
     ORDER BY id ASC
   </select>
 
+  <!-- 退款前按主鍵升序加排他行鎖，與閘機核銷 UPDATE 形成嚴格互斥 -->
+  <select id="findByOrderIdForUpdate" resultType="com.demo.model.Ticket">
+    SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
+    FROM tickets
+    WHERE order_id = #{orderId}
+    ORDER BY id ASC
+    FOR UPDATE
+  </select>
+
+  <update id="voidUnusedTicketsByOrder">
+    UPDATE tickets
+    SET status = 'VOID'
+    WHERE order_id = #{orderId} AND status = 'UNUSED'
+  </update>
+
   <select id="findByUserId" resultType="com.demo.model.Ticket">
     SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
     FROM tickets

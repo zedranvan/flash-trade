@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import QrcodeVue from 'qrcode.vue'
 import { Refresh, Ticket as TicketIcon, Timer } from '@element-plus/icons-vue'
 import {
@@ -73,6 +73,23 @@ async function handleCancelOrder(orderId: number) {
   }
 }
 
+async function handleRefundOrder(orderId: number) {
+  try {
+    await ElMessageBox.confirm(
+      'Refund this paid order? All unused e-tickets will be voided immediately and inventory returned to the pool.',
+      'Confirm Refund',
+      { confirmButtonText: 'Confirm Refund', cancelButtonText: 'Keep Tickets', type: 'warning' }
+    )
+    await orderApi.refund(orderId, 'USER_REQUESTED')
+    ElMessage.success('Order refunded, e-tickets voided, and ledger recorded.')
+    await loadAll()
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error(err instanceof Error ? err.message : 'Refund failed')
+    }
+  }
+}
+
 async function handleCancelWaitlist(id: number) {
   try {
     await waitlistApi.cancel(id)
@@ -96,6 +113,7 @@ function orderBadgeClass(status: string): string {
   if (status === 'PAID') return 'bg-emerald-50 text-emerald-700'
   if (status === 'CREATED') return 'bg-amber-50 text-amber-800'
   if (status === 'EXPIRED') return 'bg-red-50 text-red-700'
+  if (status === 'REFUNDED') return 'bg-purple-50 text-purple-700'
   return 'bg-[#f0efe9] text-[#585163]'
 }
 
@@ -219,9 +237,15 @@ onUnmounted(() => {
                     </span>
                     <span
                       class="rounded-[4px] px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.04em]"
-                      :class="t.status === 'UNUSED' ? 'bg-[#ceff58] text-[#161719]' : 'bg-[#eceae3] text-[#585163]'"
+                      :class="
+                        t.status === 'UNUSED'
+                          ? 'bg-[#ceff58] text-[#161719]'
+                          : t.status === 'VOID'
+                            ? 'bg-red-50 text-red-700'
+                            : 'bg-[#eceae3] text-[#585163]'
+                      "
                     >
-                      {{ t.status === 'UNUSED' ? 'VALID ENTRY' : 'CHECKED IN' }}
+                      {{ t.status === 'UNUSED' ? 'VALID ENTRY' : t.status === 'VOID' ? 'VOID / REFUNDED' : 'CHECKED IN' }}
                     </span>
                   </div>
 
@@ -319,6 +343,14 @@ onUnmounted(() => {
                     Cancel
                   </button>
                 </template>
+                <button
+                  v-else-if="o.status === 'PAID'"
+                  type="button"
+                  class="h-9 cursor-pointer rounded-full border-0 bg-[#f0efe9] px-4 text-[13px] font-semibold text-[#161719] transition hover:bg-[#e5e3da]"
+                  @click="handleRefundOrder(o.id)"
+                >
+                  Request refund
+                </button>
               </div>
             </div>
           </div>
