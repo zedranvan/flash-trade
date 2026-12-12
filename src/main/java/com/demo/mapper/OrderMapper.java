@@ -58,11 +58,19 @@ public interface OrderMapper {
 
     int markPaid(@Param("id") Long id, @Param("paymentNo") String paymentNo);
 
+    int markPaidAllowingGrace(
+        @Param("id") Long id,
+        @Param("paymentNo") String paymentNo,
+        @Param("graceSeconds") int graceSeconds
+    );
+
     int markCancelled(@Param("id") Long id);
 
     int markExpired(@Param("id") Long id);
 
     List<Long> findExpiredOrderIds();
+
+    List<Long> findExpiredOrderIdsWithGrace(@Param("graceSeconds") int graceSeconds);
 
     List<Order> findAdminOrders(
         @Param("status") String status,

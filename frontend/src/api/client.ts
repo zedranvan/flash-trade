@@ -10,7 +10,9 @@ import type {
   ImportBatch,
   ImportRowError,
   Order,
+  OutboxEvent,
   PageResult,
+  PaymentWebhookLog,
   PromoCode,
   RateLimitSnapshot,
   RetryImportRowRequest,
@@ -18,6 +20,7 @@ import type {
   Ticket,
   TicketTier,
   WaitingQueueEntry,
+  WebhookResult,
 } from '../types'
 
 const TOKEN_KEY = 'flashtrade_token'
@@ -232,6 +235,27 @@ export const fxApi = {
   syncRates: () =>
     request<FxSyncResult>('/api/admin/fx/sync', {
       method: 'POST',
+    }),
+}
+
+export const outboxApi = {
+  listEvents: (status?: string, page = 1, size = 15) => {
+    const qs = new URLSearchParams()
+    if (status) qs.set('status', status)
+    qs.set('page', String(page))
+    qs.set('size', String(size))
+    return request<PageResult<OutboxEvent>>(`/api/admin/outbox/events?${qs.toString()}`)
+  },
+  retryEvent: (id: number) =>
+    request<OutboxEvent>(`/api/admin/outbox/events/${id}/retry`, { method: 'POST' }),
+  processNow: () =>
+    request<{ processed: number }>('/api/admin/outbox/process-now', { method: 'POST' }),
+  listWebhookLogs: (limit = 20) =>
+    request<PaymentWebhookLog[]>(`/api/admin/webhooks/logs?limit=${limit}`),
+  simulateWebhook: (payload: { orderId: number; paymentNo?: string; simulateFail?: boolean }) =>
+    request<WebhookResult>('/api/admin/webhooks/simulate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 }
 

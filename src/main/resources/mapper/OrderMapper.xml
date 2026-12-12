@@ -73,6 +73,15 @@
     WHERE id = #{id} AND status = 'CREATED' AND expire_at &gt; NOW()
   </update>
 
+  <!-- Webhook 支付回調支援隱性寬限期（前端倒數 120s，後端寬限 30s 減少臨界撞車） -->
+  <update id="markPaidAllowingGrace">
+    UPDATE orders
+    SET status = 'PAID', payment_no = #{paymentNo}, paid_at = NOW()
+    WHERE id = #{id}
+      AND status = 'CREATED'
+      AND expire_at + make_interval(secs =&gt; #{graceSeconds}) &gt; NOW()
+  </update>
+
   <update id="markCancelled">
     UPDATE orders
     SET status = 'CANCELLED'
@@ -92,6 +101,17 @@
     WHERE status = 'CREATED' AND expire_at &lt;= NOW()
     ORDER BY expire_at ASC
     LIMIT 50
+  </select>
+
+  <!-- 帶隱性寬限期 + SKIP LOCKED 的多實例安全關單掃描 -->
+  <select id="findExpiredOrderIdsWithGrace" resultType="java.lang.Long">
+    SELECT id
+    FROM orders
+    WHERE status = 'CREATED'
+      AND expire_at + make_interval(secs =&gt; #{graceSeconds}) &lt;= NOW()
+    ORDER BY expire_at ASC
+    LIMIT 50
+    FOR UPDATE SKIP LOCKED
   </select>
 
   <sql id="adminOrderFilters">

@@ -206,3 +206,38 @@ export interface FxSyncResult {
   fallbackUsed: boolean
   message: string
 }
+
+export interface OutboxEvent {
+  id: number
+  aggregateType: string
+  aggregateId: string
+  eventType: string
+  payload: string
+  status: 'PENDING' | 'PROCESSED' | 'DEAD_LETTER' | string
+  retryCount: number
+  maxRetries: number
+  nextRetryAt: string | null
+  lastError: string | null
+  createdAt: string
+  processedAt: string | null
+}
+
+export interface PaymentWebhookLog {
+  id: number
+  webhookId: string
+  orderId: number
+  paymentNo: string
+  eventType: string
+  handlingResult: string
+  rawPayload: string | null
+  createdAt: string
+}
+
+export interface WebhookResult {
+  webhookId: string
+  orderId: number
+  paymentNo: string
+  handlingResult: string
+  outboxEventId: number | null
+  message: string
+}

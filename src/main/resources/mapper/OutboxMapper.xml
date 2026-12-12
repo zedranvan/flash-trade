@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.OutboxMapper">
+
+  <select id="insertEvent" resultType="java.lang.Long">
+    INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, status, retry_count, max_retries, next_retry_at)
+    VALUES (#{aggregateType}, #{aggregateId}, #{eventType}, #{payload}, 'PENDING', 0, #{maxRetries}, NOW())
+    RETURNING id
+  </select>
+
+  <!-- 核心考點：PostgreSQL FOR UPDATE SKIP LOCKED 替代外部 MQ，支援多實例安全併發消費 -->
+  <select id="claimPendingBatch" resultType="com.demo.model.OutboxEvent">
+    SELECT id, aggregate_type, aggregate_id, event_type, payload, status, retry_count, max_retries, next_retry_at, last_error, created_at, processed_at
+    FROM outbox_events
+    WHERE status = 'PENDING' AND next_retry_at &lt;= NOW()
+    ORDER BY next_retry_at ASC, id ASC
+    LIMIT #{limit}
+    FOR UPDATE SKIP LOCKED
+  </select>
+
+  <update id="markProcessed">
+    UPDATE outbox_events
+    SET status = 'PROCESSED', processed_at = NOW(), last_error = NULL
+    WHERE id = #{id}
+  </update>
+
+  <update id="scheduleRetry">
+    UPDATE outbox_events
+    SET retry_count = #{retryCount},
+        next_retry_at = NOW() + make_interval(secs =&gt; #{backoffSeconds}),
+        last_error = #{lastError}
+    WHERE id = #{id}
+  </update>
+
+  <update id="markDeadLetter">
+    UPDATE outbox_events
+    SET status = 'DEAD_LETTER',
+        retry_count = #{retryCount},
+        last_error = #{lastError}
+    WHERE id = #{id}
+  </update>
+
+  <update id="retryDeadLetter">
+    UPDATE outbox_events
+    SET status = 'PENDING',
+        retry_count = 0,
+        next_retry_at = NOW(),
+        last_error = NULL
+    WHERE id = #{id} AND status = 'DEAD_LETTER'
+  </update>
+
+  <select id="findEventById" resultType="com.demo.model.OutboxEvent">
+    SELECT id, aggregate_type, aggregate_id, event_type, payload, status, retry_count, max_retries, next_retry_at, last_error, created_at, processed_at
+    FROM outbox_events
+    WHERE id = #{id}
+  </select>
+
+  <select id="findEvents" resultType="com.demo.model.OutboxEvent">
+    SELECT id, aggregate_type, aggregate_id, event_type, payload, status, retry_count, max_retries, next_retry_at, last_error, created_at, processed_at
+    FROM outbox_events
+    <where>
+      <if test="status != null and status != ''">
+        AND status = #{status}
+      </if>
+    </where>
+    ORDER BY created_at DESC, id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countEvents" resultType="long">
+    SELECT COUNT(*)
+    FROM outbox_events
+    <where>
+      <if test="status != null and status != ''">
+        AND status = #{status}
+      </if>
+    </where>
+  </select>
+
+  <select id="findWebhookByWebhookId" resultType="com.demo.model.PaymentWebhookLog">
+    SELECT id, webhook_id, order_id, payment_no, event_type, handling_result, raw_payload, created_at
+    FROM payment_webhooks
+    WHERE webhook_id = #{webhookId}
+  </select>
+
+  <select id="insertWebhookLog" resultType="java.lang.Long">
+    INSERT INTO payment_webhooks (webhook_id, order_id, payment_no, event_type, handling_result, raw_payload)
+    VALUES (#{webhookId}, #{orderId}, #{paymentNo}, #{eventType}, #{handlingResult}, #{rawPayload})
+    RETURNING id
+  </select>
+
+  <select id="findRecentWebhooks" resultType="com.demo.model.PaymentWebhookLog">
+    SELECT id, webhook_id, order_id, payment_no, event_type, handling_result, raw_payload, created_at
+    FROM payment_webhooks
+    ORDER BY created_at DESC, id DESC
+    LIMIT #{limit}
+  </select>
+
+</mapper>

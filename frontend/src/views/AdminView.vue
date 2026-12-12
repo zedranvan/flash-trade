@@ -6,14 +6,16 @@ import {
   Upload,
   Tickets,
   Monitor,
+  Connection,
 } from '@element-plus/icons-vue'
 import AdminOverviewPanel from '../components/admin/AdminOverviewPanel.vue'
 import AdminEventsPanel from '../components/admin/AdminEventsPanel.vue'
 import AdminImportPanel from '../components/admin/AdminImportPanel.vue'
 import AdminOrdersPanel from '../components/admin/AdminOrdersPanel.vue'
+import AdminOutboxPanel from '../components/admin/AdminOutboxPanel.vue'
 import AdminGovernancePanel from '../components/admin/AdminGovernancePanel.vue'
 
-type SectionKey = 'overview' | 'events' | 'imports' | 'orders' | 'governance'
+type SectionKey = 'overview' | 'events' | 'imports' | 'orders' | 'outbox' | 'governance'
 const activeSection = ref<SectionKey>('imports')
 
 const menuItems: Array<{ key: SectionKey; label: string; icon: unknown }> = [
@@ -21,6 +23,7 @@ const menuItems: Array<{ key: SectionKey; label: string; icon: unknown }> = [
   { key: 'events', label: '活动与库存', icon: Calendar },
   { key: 'imports', label: 'CSV 导入与纠错', icon: Upload },
   { key: 'orders', label: '订单与导出', icon: Tickets },
+  { key: 'outbox', label: 'Outbox 与支付回调', icon: Connection },
   { key: 'governance', label: '核销 / 优惠 / 审计', icon: Monitor },
 ]
 </script>
@@ -60,6 +63,7 @@ const menuItems: Array<{ key: SectionKey; label: string; icon: unknown }> = [
         <AdminEventsPanel v-else-if="activeSection === 'events'" />
         <AdminImportPanel v-else-if="activeSection === 'imports'" />
         <AdminOrdersPanel v-else-if="activeSection === 'orders'" />
+        <AdminOutboxPanel v-else-if="activeSection === 'outbox'" />
         <AdminGovernancePanel v-else />
       </section>
     </div>

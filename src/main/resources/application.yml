@@ -38,6 +38,13 @@ mybatis:
 app:
   order:
     expire-seconds: ${ORDER_EXPIRE_SECONDS:120}
+    expire-grace-seconds: ${ORDER_EXPIRE_GRACE_SECONDS:30}
+  webhook:
+    secret: ${WEBHOOK_SECRET:flash-trade-webhook-secret-dev}
+    max-skew-seconds: ${WEBHOOK_MAX_SKEW_SECONDS:300}
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:5000}
   auth:
     secret: ${AUTH_SECRET:flash-trade-dev-secret-change-in-prod-2026}
     token-ttl-seconds: ${AUTH_TOKEN_TTL_SECONDS:86400}
