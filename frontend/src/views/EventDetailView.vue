@@ -531,7 +531,7 @@ onMounted(loadDetail)
     <!-- Checkout Confirmation Modal -->
     <el-dialog v-model="orderDialogVisible" title="Complete your order" width="430px" align-center>
       <div v-if="createdOrder" class="space-y-2.5 text-[14px] text-[#39364f]">
-        <p class="m-0 text-[13px] text-[#6f7287]">Your seats are held for 2 minutes. Confirm below to receive your mobile QR tickets.</p>
+        <p class="m-0 text-[13px] text-[#6f7287]">Your seats are held for 15 minutes. Confirm below or pay later in your Orders tab.</p>
         <div class="flex justify-between pt-2">
           <span class="text-[#6f7287]">Order</span>
           <strong class="text-ink">#{{ createdOrder.id }}</strong>
@@ -558,7 +558,7 @@ onMounted(loadDetail)
           <button
             type="button"
             class="h-10 cursor-pointer rounded-[6px] border border-[#dbdae3] bg-white px-4 text-[13px] font-semibold text-ink hover:bg-canvas"
-            @click="orderDialogVisible = false; router.push('/wallet')"
+            @click="orderDialogVisible = false; router.push({ path: '/wallet', query: { tab: 'orders' } })"
           >
             Pay later
           </button>

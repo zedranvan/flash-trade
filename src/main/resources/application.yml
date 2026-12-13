@@ -41,7 +41,7 @@ logging:
 
 app:
   order:
-    expire-seconds: ${ORDER_EXPIRE_SECONDS:120}
+    expire-seconds: ${ORDER_EXPIRE_SECONDS:900}
     expire-grace-seconds: ${ORDER_EXPIRE_GRACE_SECONDS:30}
   webhook:
     secret: ${WEBHOOK_SECRET:flash-trade-webhook-secret-dev}

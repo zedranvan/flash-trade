@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import QrcodeVue from 'qrcode.vue'
 import { Refresh, Ticket as TicketIcon, Timer } from '@element-plus/icons-vue'
@@ -20,11 +20,13 @@ import { useAuthStore } from '../stores/auth'
 import { useI18n } from '../stores/i18n'
 import type { Order, Ticket, WaitingQueueEntry } from '../types'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const { t } = useI18n()
 
-const activeTab = ref<'tickets' | 'orders' | 'waitlist'>('tickets')
+const initialTab = route.query.tab === 'orders' || route.query.tab === 'waitlist' ? route.query.tab : 'tickets'
+const activeTab = ref<'tickets' | 'orders' | 'waitlist'>(initialTab)
 const walletTabs = computed(() => [
   { key: 'tickets', label: t('eTicketsTab'), count: tickets.value.length },
   { key: 'orders', label: t('ordersTab'), count: orders.value.length },
@@ -320,6 +322,14 @@ onUnmounted(() => {
                   @click="handleRefundOrder(o.id)"
                 >
                   {{ t('requestRefund') }}
+                </BaseButton>
+                <BaseButton
+                  v-else
+                  variant="secondary"
+                  size="sm"
+                  @click="router.push('/')"
+                >
+                  {{ t('exploreEvents') }}
                 </BaseButton>
               </div>
             </div>

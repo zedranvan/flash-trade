@@ -63,7 +63,7 @@ public class OrderService {
         PromoCodeService promoCodeService,
         WaitlistService waitlistService,
         FxRateService fxRateService,
-        @Value("${app.order.expire-seconds:120}") int expireSeconds
+        @Value("${app.order.expire-seconds:900}") int expireSeconds
     ) {
         this.orderMapper = orderMapper;
         this.eventMapper = eventMapper;
