@@ -36,22 +36,22 @@ print("" if cur is None else cur)
 }
 
 echo "================================================================"
-echo " flash-trade v1.0 真实环境端到端验收 (14 项检查)"
+echo " flash-trade v1.0 真实环境端到端验收 (15 项检查)"
 echo " Target: ${BASE_URL}"
 echo "================================================================"
 
 # [1] Health + DB UP + X-Request-Id
 echo ""
-echo ">>> [1/14] 健康检查、数据库连接与 X-Request-Id"
+echo ">>> [1/15] 健康检查、数据库连接与 X-Request-Id"
 HDR_FILE=$(mktemp)
 BODY=$(curl -sS -D "$HDR_FILE" "${BASE_URL}/api/health")
-DB_STATUS=$(echo "$BODY" | json_get "data.db.status")
+DB_STATUS=$(echo "$BODY" | json_get "data.database")
 REQ_ID=$(grep -i '^x-request-id:' "$HDR_FILE" | head -n1 | awk '{print $2}' | tr -d '\r')
 rm -f "$HDR_FILE"
 if [[ "$DB_STATUS" == "UP" && -n "$REQ_ID" ]]; then
-  pass "GET /api/health -> db.status=UP, X-Request-Id=${REQ_ID}"
+  pass "GET /api/health -> database=UP, X-Request-Id=${REQ_ID}"
 else
-  fail "GET /api/health 异常: db=${DB_STATUS}, reqId=${REQ_ID}"
+  fail "GET /api/health 异常: database=${DB_STATUS}, reqId=${REQ_ID}"
 fi
 
 # [2] SPA History mode fallback
@@ -251,11 +251,12 @@ else
 fi
 
 # [13] Append-only ledger verification
-echo ">>> [13/14] 不可变财务账本对账（PAYMENT_IN + REFUND_OUT）"
+echo ">>> [13/15] 不可变财务账本对账（PAYMENT_IN + REFUND_OUT）"
 LEDGER_JSON=$(curl -sS -H "Authorization: Bearer ${ADMIN_TOKEN}" "${BASE_URL}/api/admin/ledger?page=1&size=20")
 LEDGER_OK=$(python3 -c '
 import json, sys
-items = (json.loads(sys.argv[1]).get("data") or {}).get("items") or []
+data = json.loads(sys.argv[1]).get("data") or {}
+items = (data.get("page") or {}).get("items") or []
 types = {i.get("entryType") for i in items}
 print("1" if ("PAYMENT_IN" in types and "REFUND_OUT" in types) else "0")
 ' "$LEDGER_JSON")
@@ -266,12 +267,13 @@ else
 fi
 
 # [14] Outbox events verification
-echo ">>> [14/14] Outbox 领域事件留痕"
+echo ">>> [14/15] Outbox 领域事件留痕"
 OUTBOX_JSON=$(curl -sS -H "Authorization: Bearer ${ADMIN_TOKEN}" "${BASE_URL}/api/admin/outbox/events?limit=20")
 OUTBOX_CNT=$(python3 -c '
 import json, sys
-items = json.loads(sys.argv[1]).get("data") or []
-print(len(items))
+data = json.loads(sys.argv[1]).get("data")
+items = data.get("items") if isinstance(data, dict) else (data or [])
+print(len(items or []))
 ' "$OUTBOX_JSON")
 if [[ "$OUTBOX_CNT" -ge 1 ]]; then
   pass "Outbox 已记录 ${OUTBOX_CNT} 条领域事件"
@@ -279,9 +281,39 @@ else
   fail "Outbox 事件为空"
 fi
 
+# [15] V11 Multi-tenant organizer & event lifecycle
+echo ">>> [15/15] V11 多租户主办方组织、草稿隔离、无票档拒发布与跨租户 403"
+ORG_ID=$(curl -sS -X POST "${BASE_URL}/api/organizations" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"name\":\"E2E Org ${TS}\",\"description\":\"e2e test org\"}" | json_get "data.id")
+VENUE_ID=$(curl -sS -X POST "${BASE_URL}/api/organizations/${ORG_ID}/venues" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"name\":\"E2E Livehouse ${TS}\",\"city\":\"Shenzhen\",\"capacity\":200}" | json_get "data.id")
+DRAFT_ID=$(curl -sS -X POST "${BASE_URL}/api/organizations/${ORG_ID}/events" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"venueId\":${VENUE_ID},\"title\":\"E2E Draft Show ${TS}\",\"eventType\":\"concert\",\"eventTime\":\"2027-01-15T20:00:00Z\"}" | json_get "data.id")
+PUB_NO_TIER_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+  -H "Authorization: Bearer ${TOKEN_A}" "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/publish")
+ORG_IDOR_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" \
+  -H "Authorization: Bearer ${TOKEN_B}" "${BASE_URL}/api/organizations/${ORG_ID}/events")
+curl -sS -X POST "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/tiers" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d '{"tierCode":"GA","tierName":"Standard","priceCents":2500,"stock":50,"limitPerUser":4}' > /dev/null
+PUB_STATUS=$(curl -sS -X POST -H "Authorization: Bearer ${TOKEN_A}" \
+  "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/publish" | json_get "data.status")
+UNPUB_STATUS=$(curl -sS -X POST -H "Authorization: Bearer ${TOKEN_A}" \
+  "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/unpublish" | json_get "data.status")
+CANCEL_EV_STATUS=$(curl -sS -X POST -H "Authorization: Bearer ${TOKEN_A}" \
+  "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/cancel" | json_get "data.status")
+if [[ -n "$ORG_ID" && -n "$VENUE_ID" && -n "$DRAFT_ID" && "$PUB_NO_TIER_HTTP" == "400" && "$ORG_IDOR_HTTP" == "403" && "$PUB_STATUS" == "LIVE" && "$UNPUB_STATUS" == "UNPUBLISHED" && "$CANCEL_EV_STATUS" == "CANCELED" ]]; then
+  pass "V11 全链路通过: org=#${ORG_ID}, venue=#${VENUE_ID}, draft=#${DRAFT_ID}, 无票档拒发(400), 跨租户拦截(403), LIVE->UNPUBLISHED->CANCELED"
+else
+  fail "V11 主办方链路异常: org=${ORG_ID}, pubNoTier=${PUB_NO_TIER_HTTP}, idor=${ORG_IDOR_HTTP}, pub=${PUB_STATUS}, unpub=${UNPUB_STATUS}, cancel=${CANCEL_EV_STATUS}"
+fi
+
 echo ""
 echo "================================================================"
-echo " 验收汇总: PASS=${PASS_COUNT} / FAIL=${FAIL_COUNT} (Total=14)"
+echo " 验收汇总: PASS=${PASS_COUNT} / FAIL=${FAIL_COUNT} (Total=15)"
 echo "================================================================"
 if [[ "$FAIL_COUNT" -gt 0 ]]; then
   exit 1
