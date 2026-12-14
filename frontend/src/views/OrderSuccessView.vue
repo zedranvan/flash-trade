@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
-import { checkoutApi, formatOrderPayAmount, ticketApi } from '../api/client'
+import { checkoutApi, formatOrderPayAmount, paymentGatewayApi, ticketApi } from '../api/client'
 import { useI18n } from '../stores/i18n'
 import BaseBadge from '../components/base/BaseBadge.vue'
 import BaseButton from '../components/base/BaseButton.vue'
@@ -36,7 +36,11 @@ async function fetchStatus(orderId: number) {
 onMounted(async () => {
   const orderId = Number(route.params.id)
   if (!orderId) return
+  const sessionId = typeof route.query.session_id === 'string' ? route.query.session_id : ''
   try {
+    if (sessionId) {
+      await paymentGatewayApi.confirmStripeSession(orderId, sessionId).catch(() => null)
+    }
     await fetchStatus(orderId)
   } finally {
     loading.value = false

@@ -129,6 +129,32 @@ public class PaymentGatewayController {
             return ResponseEntity.status(400).body(Map.of("received", false, "error", "missing orderId"));
         }
         orderService.payOrder(event.getOrderId(), "STRIPE-" + event.getPaymentRef());
+        log.info("[StripeWebhook] 訂單 {} 異步回調確認出票成功 ref={}", event.getOrderId(), event.getPaymentRef());
         return ResponseEntity.ok(Map.of("received", true, "orderId", event.getOrderId()));
+    }
+
+    /**
+     * 主動確認 Stripe Checkout 回跳結果（與 Webhook 雙重保障，解決回調延遲或重啟漏接）
+     */
+    @PostMapping("/stripe/confirm")
+    public ApiResponse<Map<String, Object>> confirmStripeSession(
+        @RequestParam("orderId") Long orderId,
+        @RequestParam("sessionId") String sessionId,
+        HttpServletRequest request
+    ) {
+        AuthService.AuthUser user = AuthInterceptor.currentUser(request);
+        Order order = orderService.getOrder(orderId);
+        AuthInterceptor.ensureOwnerOrAdmin(order.userId(), user, "無權確認他人訂單支付狀態");
+
+        if ("PAID".equals(order.status())) {
+            return ApiResponse.ok(Map.of("confirmed", true, "status", "PAID"));
+        }
+        String paymentRef = stripeProvider.verifyPaidCheckoutSession(sessionId, orderId);
+        if (paymentRef == null) {
+            return ApiResponse.ok(Map.of("confirmed", false, "status", order.status()));
+        }
+        orderService.payOrder(orderId, "STRIPE-" + paymentRef);
+        log.info("[StripeConfirm] 訂單 {} 主動查單確認出票成功 ref={}", orderId, paymentRef);
+        return ApiResponse.ok(Map.of("confirmed", true, "status", "PAID"));
     }
 }

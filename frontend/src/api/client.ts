@@ -393,6 +393,11 @@ export const paymentGatewayApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  confirmStripeSession: (orderId: number, sessionId: string) =>
+    request<{ confirmed: boolean; status: string }>(
+      `/api/payments/stripe/confirm?orderId=${encodeURIComponent(String(orderId))}&sessionId=${encodeURIComponent(sessionId)}`,
+      { method: 'POST' }
+    ),
 }
 
 const CURRENCY_SYMBOLS: Record<string, string> = {

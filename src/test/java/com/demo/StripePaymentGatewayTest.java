@@ -63,5 +63,10 @@ class StripePaymentGatewayTest {
 
         StripePaymentProvider disabled = newProvider("", "");
         assertFalse(disabled.isEnabled());
+
+        assertEquals(
+            "https://flash-trade-bwz3.onrender.com/orders/7/success?session_id={CHECKOUT_SESSION_ID}",
+            StripePaymentProvider.appendStripeSessionPlaceholder("https://flash-trade-bwz3.onrender.com/orders/7/success")
+        );
     }
 }

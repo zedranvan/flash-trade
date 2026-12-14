@@ -102,10 +102,11 @@ public class StripePaymentProvider implements PaymentProvider {
             ? "usd"
             : order.currency().trim().toLowerCase(Locale.ROOT);
 
-        String successUrl = (returnUrl == null || returnUrl.isBlank())
+        String baseSuccessUrl = (returnUrl == null || returnUrl.isBlank())
             ? publicBaseUrl + "/orders/" + order.id() + "/success"
             : returnUrl.trim();
-        String cancelUrl = deriveCancelUrl(successUrl, order.id());
+        String successUrl = appendStripeSessionPlaceholder(baseSuccessUrl);
+        String cancelUrl = deriveCancelUrl(baseSuccessUrl, order.id());
 
         String safeSubject = (subject == null || subject.isBlank())
             ? "FlashTrade Ticket Order #" + order.id()
@@ -238,6 +239,63 @@ public class StripePaymentProvider implements PaymentProvider {
         } catch (Exception e) {
             throw new BizException(400, "無效的 Stripe Webhook JSON：" + e.getMessage());
         }
+    }
+
+    /**
+     * 主動向 Stripe API 查詢 Checkout Session 支付狀態（與異步 Webhook 形成雙重兜底，回跳 0 延遲出票）
+     *
+     * @return 已支付時返回 payment_intent 或 sessionId；未支付時返回 null
+     */
+    public String verifyPaidCheckoutSession(String sessionId, Long expectedOrderId) {
+        if (!isEnabled() || sessionId == null || sessionId.isBlank() || expectedOrderId == null) {
+            return null;
+        }
+        String cleanSessionId = sessionId.trim();
+        if (!cleanSessionId.startsWith("cs_")) {
+            throw new BizException(400, "無效的 Stripe session_id");
+        }
+        try {
+            HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(apiBaseUrl + "/v1/checkout/sessions/" + URLEncoder.encode(cleanSessionId, StandardCharsets.UTF_8)))
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + secretKey)
+                .GET()
+                .build();
+
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonNode root = objectMapper.readTree(response.body());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                String errMsg = root.path("error").path("message").asText("HTTP " + response.statusCode());
+                throw new BizException(502, "查詢 Stripe 支付結果失敗：" + errMsg);
+            }
+
+            String paymentStatus = root.path("payment_status").asText("");
+            if (!"paid".equalsIgnoreCase(paymentStatus)) {
+                return null;
+            }
+            Long refOrderId = parseLongOrNull(root.path("client_reference_id").asText(""));
+            if (refOrderId == null) {
+                refOrderId = parseLongOrNull(root.path("metadata").path("orderId").asText(""));
+            }
+            if (!expectedOrderId.equals(refOrderId)) {
+                throw new BizException(403, "Stripe 支付會話與目前訂單不符");
+            }
+            String paymentRef = root.path("payment_intent").asText("");
+            return paymentRef.isBlank() ? cleanSessionId : paymentRef;
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BizException(502, "查詢 Stripe 支付會話失敗：" + e.getMessage());
+        }
+    }
+
+    public static String appendStripeSessionPlaceholder(String url) {
+        if (url.contains("{CHECKOUT_SESSION_ID}")) {
+            return url;
+        }
+        return url.contains("?")
+            ? url + "&session_id={CHECKOUT_SESSION_ID}"
+            : url + "?session_id={CHECKOUT_SESSION_ID}";
     }
 
     private String deriveCancelUrl(String successUrl, Long orderId) {
