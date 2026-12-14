@@ -26,6 +26,9 @@ import type {
   Venue,
   Category,
   OrganizerEvent,
+  PricingLineInput,
+  PricingQuote,
+  OrderCheckoutDetail,
 } from '../types'
 
 const TOKEN_KEY = 'flashtrade_token'
@@ -328,6 +331,32 @@ export const organizerApi = {
     request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/unpublish`, { method: 'POST' }),
   cancelEvent: (orgId: number, eventId: number) =>
     request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/cancel`, { method: 'POST' }),
+}
+
+export const checkoutApi = {
+  calculate: (payload: { items: PricingLineInput[]; promoCode?: string; currency?: string }) =>
+    request<PricingQuote>('/api/pricing/calculate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createOrder: (payload: {
+    items: PricingLineInput[]
+    promoCode?: string
+    currency?: string
+    idempotencyKey: string
+    buyerName?: string
+    buyerEmail?: string
+  }) =>
+    request<OrderCheckoutDetail>('/api/checkout/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getDetail: (orderId: number) => request<OrderCheckoutDetail>(`/api/checkout/orders/${orderId}`),
+  updateBuyer: (orderId: number, payload: { buyerName: string; buyerEmail: string }) =>
+    request<OrderCheckoutDetail>(`/api/checkout/orders/${orderId}/buyer`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
 }
 
 const CURRENCY_SYMBOLS: Record<string, string> = {

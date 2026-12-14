@@ -49,6 +49,8 @@ public class WebConfig implements WebMvcConfigurer {
     public void addViewControllers(ViewControllerRegistry registry) {
         // Vue Router History 模式兜底：僅轉發已知前端 SPA 頁面路由，不干擾 /api/** 與靜態資源
         registry.addViewController("/events/{id}").setViewName("forward:/index.html");
+        registry.addViewController("/checkout/{id}").setViewName("forward:/index.html");
+        registry.addViewController("/orders/{id}/success").setViewName("forward:/index.html");
         registry.addViewController("/wallet").setViewName("forward:/index.html");
         registry.addViewController("/auth").setViewName("forward:/index.html");
         registry.addViewController("/organizer").setViewName("forward:/index.html");

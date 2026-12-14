@@ -307,3 +307,48 @@ export interface OrganizerEvent {
   imageUrl: string | null
   description: string | null
 }
+
+export interface PricingLineInput {
+  tierId: number
+  quantity: number
+}
+
+export interface PricingLineQuote {
+  tierId: number
+  tierName: string
+  quantity: number
+  unitPriceCents: number
+  serviceFeeCents: number
+  lineTotalCents: number
+}
+
+export interface PricingQuote {
+  lines: PricingLineQuote[]
+  subtotalCents: number
+  serviceFeeCents: number
+  discountCents: number
+  totalUsdCents: number
+  currency: string
+  fxRate: number
+  payAmountMinor: number
+}
+
+export interface OrderItem {
+  id: number
+  orderId: number
+  tierId: number
+  quantity: number
+  unitPriceCents: number
+  serviceFeeCents: number
+  lineTotalCents: number
+}
+
+export interface OrderCheckoutDetail {
+  order: Order
+  items: OrderItem[]
+  subtotalCents: number
+  serviceFeeCents: number
+  buyerName: string | null
+  buyerEmail: string | null
+  remainingSeconds: number
+}

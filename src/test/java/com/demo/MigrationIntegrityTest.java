@@ -64,4 +64,16 @@ class MigrationIntegrityTest {
         assertTrue(sql.contains("chk_events_status"), "缺少 events.status CHECK 約束");
         assertTrue(sql.contains("idx_events_live_listed_time"), "缺少公開在售部分索引");
     }
+
+    @Test
+    void shouldContainV12OrderItemsPricingAndAttendees() throws Exception {
+        ClassPathResource resource = new ClassPathResource("db/migration/V12__order_items_pricing_and_attendees.sql");
+        assertTrue(resource.exists(), "V12 遷移腳本必須存在");
+
+        String sql = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS order_items"), "缺少 order_items 表");
+        assertTrue(sql.contains("subtotal_cents"), "缺少 orders.subtotal_cents");
+        assertTrue(sql.contains("service_fee_cents"), "缺少 orders.service_fee_cents");
+        assertTrue(sql.contains("attendee_name"), "缺少 tickets.attendee_name");
+    }
 }

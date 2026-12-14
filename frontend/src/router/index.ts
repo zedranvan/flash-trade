@@ -16,6 +16,16 @@ const router = createRouter({
       component: () => import('../views/EventDetailView.vue'),
     },
     {
+      path: '/checkout/:id',
+      name: 'checkout',
+      component: () => import('../views/CheckoutView.vue'),
+    },
+    {
+      path: '/orders/:id/success',
+      name: 'order-success',
+      component: () => import('../views/OrderSuccessView.vue'),
+    },
+    {
       path: '/wallet',
       name: 'wallet',
       component: () => import('../views/WalletView.vue'),

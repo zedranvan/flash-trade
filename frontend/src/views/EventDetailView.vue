@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Calendar, Clock, Location, Share, Ticket } from '@element-plus/icons-vue'
 import {
+  checkoutApi,
   eventApi,
   formatEventDate,
   formatMoney,
@@ -153,15 +154,15 @@ async function handleCheckout() {
   submitting.value = true
   try {
     if (selectedTier.value.stock > 0) {
-      const order = await orderApi.place(
-        selectedTier.value.id,
-        quantity.value,
-        promoCodeInput.value,
-        currencyStore.activeCurrency
-      )
-      createdOrder.value = order
-      orderDialogVisible.value = true
-      await loadDetail()
+      const idemKey = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      const checkoutDetail = await checkoutApi.createOrder({
+        items: [{ tierId: selectedTier.value.id, quantity: quantity.value }],
+        promoCode: promoCodeInput.value.trim() || undefined,
+        currency: currencyStore.activeCurrency,
+        idempotencyKey: idemKey,
+        buyerName: auth.user?.displayName || auth.user?.username || undefined,
+      })
+      router.push(`/checkout/${checkoutDetail.order.id}`)
     } else {
       await waitlistApi.join(selectedTier.value.id, quantity.value)
       ElMessage.success('You are on the waitlist. We will reserve tickets automatically if spots open.')

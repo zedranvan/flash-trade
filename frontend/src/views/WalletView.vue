@@ -308,7 +308,7 @@ onUnmounted(() => {
               <div class="flex flex-wrap items-center gap-3">
                 <span class="text-[19px] font-extrabold text-ink">{{ formatOrderPayAmount(o) }}</span>
                 <template v-if="o.status === 'CREATED'">
-                  <BaseButton variant="primary" size="sm" @click="handlePay(o.id)">
+                  <BaseButton variant="primary" size="sm" @click="router.push(`/checkout/${o.id}`)">
                     {{ t('payNow') }}
                   </BaseButton>
                   <BaseButton variant="ghost" size="sm" @click="handleCancelOrder(o.id)">

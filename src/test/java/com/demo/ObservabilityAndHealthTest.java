@@ -6,12 +6,14 @@ import com.demo.controller.AdminImportController;
 import com.demo.controller.AdminOpsController;
 import com.demo.controller.AuthController;
 import com.demo.controller.CheckInController;
+import com.demo.controller.CheckoutController;
 import com.demo.controller.EventController;
 import com.demo.controller.FxRateController;
 import com.demo.controller.HealthController;
 import com.demo.controller.OrderController;
 import com.demo.controller.OrganizerController;
 import com.demo.controller.PaymentWebhookController;
+import com.demo.controller.PricingController;
 import com.demo.controller.PromoCodeController;
 import com.demo.controller.RefundController;
 import com.demo.controller.WaitlistController;
@@ -95,12 +97,14 @@ class ObservabilityAndHealthTest {
             AdminOpsController.class,
             AuthController.class,
             CheckInController.class,
+            CheckoutController.class,
             EventController.class,
             FxRateController.class,
             HealthController.class,
             OrderController.class,
             OrganizerController.class,
             PaymentWebhookController.class,
+            PricingController.class,
             PromoCodeController.class,
             RefundController.class,
             WaitlistController.class
