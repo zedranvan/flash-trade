@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import NavbarHeader from './components/NavbarHeader.vue'
 import AppFooter from './components/AppFooter.vue'
-import AuthDialog from './components/AuthDialog.vue'
 
 const route = useRoute()
 const isAuthPage = computed(() => route.name === 'auth')
@@ -17,6 +16,5 @@ const showFooter = computed(() => route.name !== 'admin' && route.name !== 'auth
       <router-view />
     </main>
     <AppFooter v-if="showFooter" />
-    <AuthDialog />
   </div>
 </template>

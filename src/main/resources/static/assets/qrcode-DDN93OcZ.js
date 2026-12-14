@@ -1,4 +1,4 @@
-import{d as F,h as R,r as O,c as y,w as q,F as V}from"./vue-vendor-Dt2jvs49.js";/*!
+import{d as F,h as R,r as O,c as y,w as q,F as V}from"./vue-vendor-BFQwxrby.js";/*!
  * qrcode.vue v3.11.1
  * A Vue.js component to generate QRCode. Both support Vue 2 and Vue 3
  * © 2017-PRESENT @scopewu(https://github.com/scopewu)

@@ -255,7 +255,7 @@ onUnmounted(() => {
         <button
           v-else
           type="button"
-          class="inline-flex h-8 cursor-pointer items-center whitespace-nowrap rounded-full border-0 bg-[#161719] px-3 text-[12px] font-semibold text-white transition hover:bg-[#2b2d31] sm:h-10 sm:bg-transparent sm:px-3.5 sm:text-[14px] sm:text-[#161719] sm:hover:bg-[#e3e0d7]"
+          class="ml-0.5 inline-flex h-8 cursor-pointer items-center whitespace-nowrap rounded-full border border-[#d5d2c8] bg-white px-3 text-[12px] font-bold text-[#161719] transition hover:border-[#161719] hover:bg-[#f7f6f2] sm:h-10 sm:px-4 sm:text-[14px]"
           @click="router.push('/auth')"
         >
           {{ t('signIn') }}

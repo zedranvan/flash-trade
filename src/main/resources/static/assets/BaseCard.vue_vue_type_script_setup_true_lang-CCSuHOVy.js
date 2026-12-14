@@ -1,0 +1,1 @@
+import{d as s,l as o,n as r,ag as d,k as n}from"./vue-vendor-BFQwxrby.js";const l=s({__name:"BaseCard",props:{padded:{type:Boolean,default:!0}},setup(e){return(a,t)=>(n(),o("div",{class:r(["rounded-[16px] bg-surface shadow-[0_1px_3px_rgba(25,22,19,0.06)]",e.padded?"p-6":""])},[d(a.$slots,"default")],2))}});export{l as _};

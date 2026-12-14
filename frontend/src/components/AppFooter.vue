@@ -11,7 +11,7 @@ function openOrganizer() {
   if (auth.isAdmin) {
     router.push('/admin')
   } else {
-    auth.openAuthDialog()
+    router.push('/organizer')
   }
 }
 </script>

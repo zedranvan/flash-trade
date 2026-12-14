@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import router from '../router'
 import { authApi, getToken, setToken } from '../api/client'
 import type { AuthUser } from '../types'
 
@@ -89,7 +90,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function openAuthDialog() {
-    authDialogOpen.value = true
+    const currentPath = router.currentRoute.value.fullPath || '/'
+    router.push({
+      path: '/auth',
+      query: currentPath.startsWith('/auth') ? undefined : { redirect: currentPath },
+    })
   }
 
   return {
