@@ -30,6 +30,7 @@ const promos = ref<PromoCode[]>([])
 const loading = ref(true)
 const selectedTierId = ref<number | null>(null)
 const quantity = ref(1)
+const tierQuantities = ref<Record<number, number>>({})
 const promoCodeInput = ref('')
 const showPromoInput = ref(false)
 const submitting = ref(false)
@@ -42,10 +43,23 @@ const selectedTier = computed<TicketTier | undefined>(() =>
   detail.value?.tiers.find((t) => t.id === selectedTierId.value)
 )
 
-const rawSubtotalCents = computed(() => {
-  if (!selectedTier.value) return 0
-  return selectedTier.value.priceCents * quantity.value
+const selectedLines = computed(() => {
+  if (!detail.value) return []
+  return detail.value.tiers
+    .filter((tier) => tier.stock > 0 && (tierQuantities.value[tier.id] || 0) > 0)
+    .map((tier) => ({
+      tier,
+      quantity: tierQuantities.value[tier.id] || 0,
+    }))
 })
+
+const rawSubtotalCents = computed(() =>
+  selectedLines.value.reduce((sum, line) => sum + line.tier.priceCents * line.quantity, 0)
+)
+
+const estimatedServiceFeeCents = computed(() =>
+  selectedLines.value.reduce((sum, line) => sum + Math.round((line.tier.priceCents * line.quantity * 600) / 10000), 0)
+)
 
 const matchedPromo = computed(() => {
   const code = promoCodeInput.value.trim().toUpperCase()
@@ -57,7 +71,7 @@ const estimatedDiscountCents = computed(() => {
   const promo = matchedPromo.value
   if (!promo || rawSubtotalCents.value <= 0) return 0
   if (promo.discountType === 'PERCENT') {
-    return Math.min(rawSubtotalCents.value, Math.floor((rawSubtotalCents.value * promo.discountValue) / 100))
+    return Math.min(rawSubtotalCents.value, Math.round((rawSubtotalCents.value * promo.discountValue) / 100))
   }
   if (promo.discountType === 'FIXED_CENTS') {
     return Math.min(rawSubtotalCents.value, promo.discountValue)
@@ -65,7 +79,17 @@ const estimatedDiscountCents = computed(() => {
   return 0
 })
 
-const estimatedTotalCents = computed(() => Math.max(0, rawSubtotalCents.value - estimatedDiscountCents.value))
+const estimatedTotalCents = computed(() =>
+  Math.max(0, rawSubtotalCents.value + estimatedServiceFeeCents.value - estimatedDiscountCents.value)
+)
+
+function adjustTierQty(tier: TicketTier, delta: number) {
+  const cur = tierQuantities.value[tier.id] || 0
+  const maxAllowed = Math.min(tier.limitPerUser, tier.stock)
+  const next = Math.max(0, Math.min(maxAllowed, cur + delta))
+  tierQuantities.value = { ...tierQuantities.value, [tier.id]: next }
+  selectedTierId.value = tier.id
+}
 
 const organizerInitials = computed(() => {
   const name = detail.value?.event.performer || 'FT'
@@ -100,6 +124,11 @@ async function loadDetail() {
       const available = ev.tiers.find((t) => t.stock > 0) || ev.tiers[0]
       selectedTierId.value = available.id
       quantity.value = 1
+      const initMap: Record<number, number> = {}
+      for (const tItem of ev.tiers) {
+        initMap[tItem.id] = tItem.id === available.id && tItem.stock > 0 ? 1 : 0
+      }
+      tierQuantities.value = initMap
     }
     const followKey = `flashtrade_follow_${ev.event.performer || ev.event.id}`
     followingOrganizer.value = localStorage.getItem(followKey) === '1'
@@ -149,24 +178,25 @@ async function handleCheckout() {
     auth.openAuthDialog()
     return
   }
-  if (!selectedTier.value) return
 
   submitting.value = true
   try {
-    if (selectedTier.value.stock > 0) {
+    if (selectedLines.value.length > 0) {
       const idemKey = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       const checkoutDetail = await checkoutApi.createOrder({
-        items: [{ tierId: selectedTier.value.id, quantity: quantity.value }],
+        items: selectedLines.value.map((l) => ({ tierId: l.tier.id, quantity: l.quantity })),
         promoCode: promoCodeInput.value.trim() || undefined,
         currency: currencyStore.activeCurrency,
         idempotencyKey: idemKey,
         buyerName: auth.user?.displayName || auth.user?.username || undefined,
       })
       router.push(`/checkout/${checkoutDetail.order.id}`)
-    } else {
+    } else if (selectedTier.value && selectedTier.value.stock === 0) {
       await waitlistApi.join(selectedTier.value.id, quantity.value)
       ElMessage.success('You are on the waitlist. We will reserve tickets automatically if spots open.')
-      router.push('/wallet')
+      router.push('/wallet?tab=waitlist')
+    } else {
+      ElMessage.warning('Please select at least 1 ticket')
     }
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : 'Checkout failed')
@@ -386,15 +416,14 @@ onMounted(loadDetail)
               </div>
 
               <div class="mt-4 space-y-2.5">
-                <button
+                <div
                   v-for="tier in detail.tiers"
                   :key="tier.id"
-                  type="button"
-                  class="w-full cursor-pointer rounded-[8px] border p-3.5 text-left transition"
+                  class="w-full rounded-[8px] border p-3.5 text-left transition"
                   :class="
-                    selectedTierId === tier.id
-                      ? 'border-[#3659e3] bg-[#f7f9ff] ring-1 ring-[#3659e3]'
-                      : 'border-[#dbdae3] bg-white hover:border-[#6f7287]'
+                    (tierQuantities[tier.id] || 0) > 0
+                      ? 'border-brand bg-[#fff9f7] ring-1 ring-brand/25'
+                      : 'border-[#dbdae3] bg-white'
                   "
                   @click="selectTier(tier)"
                 >
@@ -412,36 +441,35 @@ onMounted(loadDetail)
                       {{ currencyStore.formatUsdCents(tier.priceCents) }}
                     </span>
                   </div>
-                </button>
-              </div>
 
-              <template v-if="selectedTier">
-                <div class="mt-4 flex items-center justify-between border-t border-line pt-4">
-                  <span class="text-[14px] font-semibold text-[#39364f]">{{ t('quantityLabel') }}</span>
-                  <div class="inline-flex items-center gap-2.5">
+                  <div v-if="tier.stock > 0" class="mt-3 flex items-center justify-end gap-2">
                     <button
                       type="button"
-                      aria-label="Decrease quantity"
-                      :disabled="quantity <= 1"
-                      class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-base font-bold text-ink transition hover:bg-canvas disabled:opacity-40"
-                      @click="adjustQuantity(-1)"
+                      aria-label="Decrease tier quantity"
+                      :disabled="(tierQuantities[tier.id] || 0) <= 0"
+                      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-sm font-bold text-ink transition hover:bg-canvas disabled:opacity-35"
+                      @click.stop="adjustTierQty(tier, -1)"
                     >
                       −
                     </button>
-                    <span class="w-5 text-center text-[14px] font-bold text-ink">{{ quantity }}</span>
+                    <span class="w-6 text-center text-[13px] font-bold text-ink tabular-nums">
+                      {{ tierQuantities[tier.id] || 0 }}
+                    </span>
                     <button
                       type="button"
-                      aria-label="Increase quantity"
-                      :disabled="quantity >= selectedTier.limitPerUser"
-                      class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-base font-bold text-ink transition hover:bg-canvas disabled:opacity-40"
-                      @click="adjustQuantity(1)"
+                      aria-label="Increase tier quantity"
+                      :disabled="(tierQuantities[tier.id] || 0) >= Math.min(tier.limitPerUser, tier.stock)"
+                      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-[#dbdae3] bg-white text-sm font-bold text-ink transition hover:bg-canvas disabled:opacity-35"
+                      @click.stop="adjustTierQty(tier, 1)"
                     >
                       +
                     </button>
                   </div>
                 </div>
+              </div>
 
-                <div v-if="selectedTier.stock > 0" class="mt-3">
+              <template v-if="selectedTier">
+                <div v-if="selectedLines.length > 0" class="mt-3">
                   <button
                     v-if="!showPromoInput && !promoCodeInput"
                     type="button"
@@ -459,14 +487,22 @@ onMounted(loadDetail)
                   />
                 </div>
 
-                <div class="mt-4 space-y-1.5 border-t border-line pt-4 text-[14px]">
+                <div class="mt-4 space-y-1.5 border-t border-line pt-4 text-[13px]">
+                  <div v-if="rawSubtotalCents > 0" class="flex justify-between text-[#585163]">
+                    <span>Subtotal</span>
+                    <span class="tabular-nums">{{ currencyStore.formatUsdCents(rawSubtotalCents) }}</span>
+                  </div>
+                  <div v-if="estimatedServiceFeeCents > 0" class="flex justify-between text-[#585163]">
+                    <span>Service fee (6%)</span>
+                    <span class="tabular-nums">{{ currencyStore.formatUsdCents(estimatedServiceFeeCents) }}</span>
+                  </div>
                   <div v-if="estimatedDiscountCents > 0" class="flex justify-between text-emerald-700">
                     <span>{{ t('discountLabel') }}</span>
-                    <span>-{{ currencyStore.formatUsdCents(estimatedDiscountCents) }}</span>
+                    <span class="tabular-nums">-{{ currencyStore.formatUsdCents(estimatedDiscountCents) }}</span>
                   </div>
-                  <div class="flex justify-between text-[16px] font-extrabold text-ink">
+                  <div class="flex justify-between pt-1 text-[16px] font-extrabold text-ink">
                     <span>{{ t('totalLabel') }}</span>
-                    <span>{{ currencyStore.formatUsdCents(estimatedTotalCents) }}</span>
+                    <span class="tabular-nums">{{ currencyStore.formatUsdCents(estimatedTotalCents) }}</span>
                   </div>
                   <p
                     v-if="currencyStore.isForeign"
@@ -484,11 +520,18 @@ onMounted(loadDetail)
                 >
                   <template v-if="submitting">{{ t('processing') }}</template>
                   <template v-else-if="!auth.isLoggedIn">{{ t('getTickets') }}</template>
-                  <template v-else-if="selectedTier.stock > 0">
+                  <template v-else-if="selectedLines.length > 0">
                     {{ t('checkOut') }} · {{ currencyStore.formatUsdCents(estimatedTotalCents) }}
                   </template>
                   <template v-else>{{ t('joinWaitlist') }}</template>
                 </button>
+
+                <a
+                  :href="`/api/events/${detail.event.id}/calendar.ics`"
+                  class="mt-3 flex h-9 w-full items-center justify-center rounded-[6px] border border-line bg-canvas text-[12px] font-bold text-ink-2 transition hover:bg-sunken"
+                >
+                  + Add to Calendar (.ics)
+                </a>
               </template>
             </div>
           </div>

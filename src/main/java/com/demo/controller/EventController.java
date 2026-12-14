@@ -3,13 +3,20 @@ package com.demo.controller;
 import com.demo.common.ApiResponse;
 import com.demo.common.AuditAction;
 import com.demo.model.DashboardStats;
+import com.demo.model.Event;
 import com.demo.model.EventSyncRequest;
 import com.demo.model.EventWithTiers;
 import com.demo.model.TicketTier;
 import com.demo.model.UpdateTierRequest;
 import com.demo.service.EventService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +44,35 @@ public class EventController {
     @GetMapping("/api/events/{id}")
     public ApiResponse<EventWithTiers> getEvent(@PathVariable Long id) {
         return ApiResponse.ok(eventService.getEventDetail(id));
+    }
+
+    @GetMapping(value = "/api/events/{id}/calendar.ics", produces = "text/calendar;charset=UTF-8")
+    public ResponseEntity<byte[]> downloadCalendar(@PathVariable Long id) {
+        EventWithTiers detail = eventService.getEventDetail(id);
+        Event ev = detail.event();
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'");
+        String dtStart = ev.eventTime().withOffsetSameInstant(ZoneOffset.UTC).format(fmt);
+        String dtEnd = ev.eventTime().plusHours(2).withOffsetSameInstant(ZoneOffset.UTC).format(fmt);
+        String safeTitle = ev.title() == null ? "FlashTrade Event" : ev.title().replace("\n", " ");
+        String location = ((ev.venueName() == null ? "" : ev.venueName()) + ", " + (ev.city() == null ? "" : ev.city())).trim();
+        String ics = "BEGIN:VCALENDAR\r\n"
+            + "VERSION:2.0\r\n"
+            + "PRODID:-//FlashTrade//Ticketing//EN\r\n"
+            + "BEGIN:VEVENT\r\n"
+            + "UID:flashtrade-event-" + ev.id() + "@flashtrade.local\r\n"
+            + "DTSTAMP:" + dtStart + "\r\n"
+            + "DTSTART:" + dtStart + "\r\n"
+            + "DTEND:" + dtEnd + "\r\n"
+            + "SUMMARY:" + safeTitle + "\r\n"
+            + "LOCATION:" + location + "\r\n"
+            + "DESCRIPTION:FlashTrade Live Event Ticket\r\n"
+            + "END:VEVENT\r\n"
+            + "END:VCALENDAR\r\n";
+
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"event-" + ev.id() + ".ics\"")
+            .contentType(MediaType.parseMediaType("text/calendar; charset=UTF-8"))
+            .body(ics.getBytes(StandardCharsets.UTF_8));
     }
 
     @AuditAction(action = "CREATE_EVENT", targetType = "EVENT")

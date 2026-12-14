@@ -1,9 +1,12 @@
 package com.demo.service;
 
 import com.demo.common.BizException;
+import com.demo.mapper.OrderItemMapper;
 import com.demo.mapper.TicketMapper;
 import com.demo.model.Order;
+import com.demo.model.OrderItem;
 import com.demo.model.Ticket;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,13 +20,29 @@ import java.util.UUID;
 public class CheckInService {
     private final TicketMapper ticketMapper;
     private final TicketCacheService cacheService;
+    private OrderItemMapper orderItemMapper;
 
     public CheckInService(TicketMapper ticketMapper, TicketCacheService cacheService) {
         this.ticketMapper = ticketMapper;
         this.cacheService = cacheService;
     }
 
+    @Autowired(required = false)
+    public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
+        this.orderItemMapper = orderItemMapper;
+    }
+
     public void issueTicketsForOrder(Order order) {
+        List<OrderItem> items = orderItemMapper == null ? List.of() : orderItemMapper.findByOrderId(order.id());
+        if (items != null && !items.isEmpty()) {
+            for (OrderItem item : items) {
+                for (int i = 0; i < item.getQuantity(); i++) {
+                    String code = "TKT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+                    ticketMapper.insertTicket(order.id(), order.userId(), item.getTierId(), code);
+                }
+            }
+            return;
+        }
         for (int i = 0; i < order.quantity(); i++) {
             String code = "TKT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
             ticketMapper.insertTicket(order.id(), order.userId(), order.tierId(), code);

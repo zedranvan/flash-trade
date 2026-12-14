@@ -3,15 +3,18 @@ package com.demo.service;
 import com.demo.common.BizException;
 import com.demo.mapper.EventMapper;
 import com.demo.mapper.LedgerMapper;
+import com.demo.mapper.OrderItemMapper;
 import com.demo.mapper.OrderMapper;
 import com.demo.mapper.TicketMapper;
 import com.demo.model.LedgerEntry;
 import com.demo.model.Order;
+import com.demo.model.OrderItem;
 import com.demo.model.PageResult;
 import com.demo.model.Ticket;
 import com.demo.model.TicketTier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -40,6 +43,12 @@ public class RefundService {
     private final WaitlistService waitlistService;
     private final TicketCacheService cacheService;
     private final OutboxService outboxService;
+    private OrderItemMapper orderItemMapper;
+
+    @Autowired(required = false)
+    public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
+        this.orderItemMapper = orderItemMapper;
+    }
 
     public RefundService(
         OrderMapper orderMapper,
@@ -99,9 +108,17 @@ public class RefundService {
             throw new BizException(409, "訂單狀態已變更，無法重複退款");
         }
 
-        // 3. 回補票檔庫存、每人限購與優惠碼名額
-        orderMapper.restoreStock(order.tierId(), order.quantity());
-        orderMapper.releaseUserLimit(order.userId(), order.tierId(), order.quantity());
+        // 3. 回補票檔庫存、每人限購與優惠碼名額（多票檔依 order_items 逐檔回補）
+        List<OrderItem> items = orderItemMapper == null ? List.of() : orderItemMapper.findByOrderId(orderId);
+        if (items != null && !items.isEmpty()) {
+            for (OrderItem item : items) {
+                orderMapper.restoreStock(item.getTierId(), item.getQuantity());
+                orderMapper.releaseUserLimit(order.userId(), item.getTierId(), item.getQuantity());
+            }
+        } else {
+            orderMapper.restoreStock(order.tierId(), order.quantity());
+            orderMapper.releaseUserLimit(order.userId(), order.tierId(), order.quantity());
+        }
         promoCodeService.releaseForOrder(order);
 
         // 4. 寫入不可變負向資金流水帳本（REFUND_OUT）

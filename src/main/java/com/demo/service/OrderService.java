@@ -3,9 +3,11 @@ package com.demo.service;
 import com.demo.common.BizException;
 import com.demo.mapper.EventMapper;
 import com.demo.mapper.LedgerMapper;
+import com.demo.mapper.OrderItemMapper;
 import com.demo.mapper.OrderMapper;
 import com.demo.model.FxRate;
 import com.demo.model.Order;
+import com.demo.model.OrderItem;
 import com.demo.model.PageResult;
 import com.demo.model.TicketTier;
 import org.slf4j.Logger;
@@ -35,6 +37,12 @@ public class OrderService {
     private final WaitlistService waitlistService;
     private final FxRateService fxRateService;
     private final int expireSeconds;
+    private OrderItemMapper orderItemMapper;
+
+    @Autowired(required = false)
+    public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
+        this.orderItemMapper = orderItemMapper;
+    }
     private LedgerMapper ledgerMapper;
 
     @Autowired(required = false)
@@ -287,8 +295,19 @@ public class OrderService {
     }
 
     private void restoreInventoryAndLimit(Order order) {
-        orderMapper.restoreStock(order.tierId(), order.quantity());
-        orderMapper.releaseUserLimit(order.userId(), order.tierId(), order.quantity());
+        List<OrderItem> items = orderItemMapper == null ? List.of() : orderItemMapper.findByOrderId(order.id());
+        List<Long> tierIdsToNotify;
+        if (items != null && !items.isEmpty()) {
+            tierIdsToNotify = items.stream().map(OrderItem::getTierId).toList();
+            for (OrderItem item : items) {
+                orderMapper.restoreStock(item.getTierId(), item.getQuantity());
+                orderMapper.releaseUserLimit(order.userId(), item.getTierId(), item.getQuantity());
+            }
+        } else {
+            tierIdsToNotify = List.of(order.tierId());
+            orderMapper.restoreStock(order.tierId(), order.quantity());
+            orderMapper.releaseUserLimit(order.userId(), order.tierId(), order.quantity());
+        }
         promoCodeService.releaseForOrder(order);
 
         TicketTier tier = eventMapper.findTierById(order.tierId());
@@ -297,9 +316,11 @@ public class OrderService {
                 @Override
                 public void afterCommit() {
                     try {
-                        waitlistService.tryAllocateNext(order.tierId());
+                        for (Long tid : tierIdsToNotify) {
+                            waitlistService.tryAllocateNext(tid);
+                        }
                     } catch (Exception e) {
-                        log.error("[候補遞補] 訂單 {} 釋放庫存後觸發候補失敗 tierId={}", order.id(), order.tierId(), e);
+                        log.error("[候補遞補] 訂單 {} 釋放庫存後觸發候補失敗 tierIds={}", order.id(), tierIdsToNotify, e);
                     } finally {
                         if (tier != null) {
                             cacheService.evictEventCaches(tier.eventId());
