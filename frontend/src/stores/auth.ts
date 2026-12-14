@@ -12,19 +12,37 @@ export const useAuthStore = defineStore('auth', () => {
   const isLoggedIn = computed(() => Boolean(user.value))
   const isAdmin = computed(() => user.value?.role === 'ADMIN')
 
-  async function bootstrap() {
-    if (bootstrapped.value) return
+  async function bootstrap(force = false) {
+    if (bootstrapped.value && !force) return
     bootstrapped.value = true
     if (!getToken()) {
       user.value = null
       return
     }
     try {
-      user.value = await authApi.me()
+      const profile = await authApi.getProfile()
+      user.value = {
+        userId: profile.userId,
+        username: profile.username,
+        displayName: profile.displayName,
+        role: profile.role,
+        email: profile.email,
+        avatarUrl: profile.avatarUrl,
+      }
     } catch {
-      setToken(null)
-      user.value = null
+      try {
+        user.value = await authApi.me()
+      } catch {
+        setToken(null)
+        user.value = null
+      }
     }
+  }
+
+  async function loginWithToken(token: string) {
+    setToken(token)
+    await bootstrap(true)
+    authDialogOpen.value = false
   }
 
   async function login(username: string, password: string) {
@@ -37,6 +55,8 @@ export const useAuthStore = defineStore('auth', () => {
         username: res.username,
         displayName: res.displayName,
         role: res.role,
+        email: res.email,
+        avatarUrl: res.avatarUrl,
       }
       authDialogOpen.value = false
     } finally {
@@ -44,16 +64,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function register(username: string, password: string, displayName: string) {
+  async function register(username: string, password: string, displayName: string, email?: string) {
     loading.value = true
     try {
-      const res = await authApi.register(username, password, displayName)
+      const res = await authApi.register(username, password, displayName, email)
       setToken(res.token)
       user.value = {
         userId: res.userId,
         username: res.username,
         displayName: res.displayName,
         role: res.role,
+        email: res.email,
+        avatarUrl: res.avatarUrl,
       }
       authDialogOpen.value = false
     } finally {
@@ -78,6 +100,7 @@ export const useAuthStore = defineStore('auth', () => {
     isLoggedIn,
     isAdmin,
     bootstrap,
+    loginWithToken,
     login,
     register,
     logout,

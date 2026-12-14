@@ -9,10 +9,33 @@ export interface AuthUser {
   username: string
   displayName: string
   role: 'USER' | 'ADMIN' | string
+  email?: string | null
+  avatarUrl?: string | null
 }
 
 export interface AuthResponse extends AuthUser {
   token: string
+}
+
+export interface UserProfile {
+  userId: number
+  username: string
+  displayName: string
+  email: string | null
+  avatarUrl: string | null
+  bio: string | null
+  role: string
+  emailVerified: boolean
+  hasPassword: boolean
+  linkedProviders: string[]
+  createdAt: string
+}
+
+export interface OAuthProviderInfo {
+  provider: 'GOOGLE' | 'GITHUB' | string
+  displayName: string
+  enabled: boolean
+  authorizeUrl: string
 }
 
 export interface EventItem {

@@ -65,6 +65,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         boolean isAdminRoute = path.startsWith("/api/admin/");
         boolean isProtectedUserRoute =
             path.equals("/api/auth/me")
+                || path.equals("/api/auth/profile")
+                || path.equals("/api/auth/change-password")
                 || path.startsWith("/api/orders")
                 || path.startsWith("/api/tickets")
                 || path.startsWith("/api/checkin/")

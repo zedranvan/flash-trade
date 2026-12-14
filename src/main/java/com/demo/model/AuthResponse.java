@@ -5,5 +5,11 @@ public record AuthResponse(
     Long userId,
     String username,
     String displayName,
-    String role
-) {}
+    String role,
+    String email,
+    String avatarUrl
+) {
+    public AuthResponse(String token, Long userId, String username, String displayName, String role) {
+        this(token, userId, username, displayName, role, null, null);
+    }
+}

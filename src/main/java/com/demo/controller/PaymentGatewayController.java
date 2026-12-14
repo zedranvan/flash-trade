@@ -7,22 +7,25 @@ import com.demo.model.CreatePaymentRequest;
 import com.demo.model.Order;
 import com.demo.model.PaymentChannelInfo;
 import com.demo.model.PaymentSessionResult;
+import com.demo.model.StripeWebhookEvent;
 import com.demo.service.AuthService;
 import com.demo.service.OrderService;
 import com.demo.service.payment.AlipaySandboxPaymentProvider;
 import com.demo.service.payment.PaymentProvider;
 import com.demo.service.payment.PaymentRouter;
+import com.demo.service.payment.StripePaymentProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * 支付中台統一入口（渠道查詢、建立支付會話、支付寶沙箱 RSA2 異步回調）
+ * 支付中台統一入口（渠道查詢、建立支付會話、支付寶沙箱與 Stripe Webhook 異步回調）
  */
 @RestController
 @RequestMapping("/api/payments")
@@ -32,15 +35,18 @@ public class PaymentGatewayController {
     private final PaymentRouter paymentRouter;
     private final OrderService orderService;
     private final AlipaySandboxPaymentProvider alipayProvider;
+    private final StripePaymentProvider stripeProvider;
 
     public PaymentGatewayController(
         PaymentRouter paymentRouter,
         OrderService orderService,
-        AlipaySandboxPaymentProvider alipayProvider
+        AlipaySandboxPaymentProvider alipayProvider,
+        StripePaymentProvider stripeProvider
     ) {
         this.paymentRouter = paymentRouter;
         this.orderService = orderService;
         this.alipayProvider = alipayProvider;
+        this.stripeProvider = stripeProvider;
     }
 
     @GetMapping("/channels")
@@ -100,5 +106,29 @@ public class PaymentGatewayController {
             log.error("[AlipayNotify] 訂單 {} 出票處理失敗: {}", orderId, e.getMessage());
             return "failure";
         }
+    }
+
+    /**
+     * Stripe Webhook 異步通知回調（HMAC-SHA256 驗簽，處理 checkout.session.completed 冪等出票）
+     */
+    @PostMapping(value = "/stripe/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> handleStripeWebhook(
+        @RequestBody String payload,
+        @RequestHeader(value = "Stripe-Signature", required = false) String sigHeader
+    ) {
+        if (!stripeProvider.verifyWebhookSignature(payload, sigHeader)) {
+            log.warn("[StripeWebhook] Stripe-Signature 驗簽失敗");
+            return ResponseEntity.status(400).body(Map.of("received", false, "error", "invalid signature"));
+        }
+        StripeWebhookEvent event = stripeProvider.parseWebhookEvent(payload);
+        if (!"checkout.session.completed".equals(event.getEventType())) {
+            return ResponseEntity.ok(Map.of("received", true, "ignored", event.getEventType()));
+        }
+        if (event.getOrderId() == null || event.getPaymentRef() == null || event.getPaymentRef().isBlank()) {
+            log.warn("[StripeWebhook] 缺少 orderId 或 paymentRef: {}", event.getEventType());
+            return ResponseEntity.status(400).body(Map.of("received", false, "error", "missing orderId"));
+        }
+        orderService.payOrder(event.getOrderId(), "STRIPE-" + event.getPaymentRef());
+        return ResponseEntity.ok(Map.of("received", true, "orderId", event.getOrderId()));
     }
 }

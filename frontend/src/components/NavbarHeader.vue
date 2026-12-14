@@ -11,7 +11,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
 const city = ref(typeof route.query.city === 'string' ? route.query.city : '')
@@ -226,13 +226,24 @@ onUnmounted(() => {
               type="button"
               class="ml-0.5 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#d5d2c8] bg-white px-2.5 text-[13px] font-semibold text-[#161719] sm:h-10 sm:px-3.5 sm:text-[14px]"
             >
-              <UserIcon class="h-4 w-4 shrink-0 text-ink-2" />
+              <img
+                v-if="auth.user?.avatarUrl"
+                :src="auth.user.avatarUrl"
+                :alt="auth.user.displayName"
+                class="h-5 w-5 shrink-0 rounded-full object-cover"
+              />
+              <UserIcon v-else class="h-4 w-4 shrink-0 text-ink-2" />
               <span class="hidden max-w-24 truncate sm:inline">{{ auth.user?.displayName }}</span>
             </button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item disabled>{{ auth.user?.username }}</el-dropdown-item>
-                <el-dropdown-item divided @click="router.push('/wallet')">{{ t('myTicketsOrders') }}</el-dropdown-item>
+                <el-dropdown-item disabled>
+                  {{ auth.user?.email || auth.user?.username }}
+                </el-dropdown-item>
+                <el-dropdown-item divided @click="router.push('/profile')">
+                  {{ locale === 'zh' ? '个人中心与安全设置' : 'Account Settings' }}
+                </el-dropdown-item>
+                <el-dropdown-item @click="router.push('/wallet')">{{ t('myTicketsOrders') }}</el-dropdown-item>
                 <el-dropdown-item v-if="auth.isAdmin" @click="router.push('/admin')">{{ t('organizerConsole') }}</el-dropdown-item>
                 <el-dropdown-item v-else @click="router.push('/organizer')">{{ t('createEvents') }}</el-dropdown-item>
                 <el-dropdown-item divided @click="auth.logout()">{{ t('signOut') }}</el-dropdown-item>

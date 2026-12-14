@@ -8,5 +8,20 @@ public record User(
     String passwordHash,
     String displayName,
     String role,
-    OffsetDateTime createdAt
-) {}
+    OffsetDateTime createdAt,
+    String email,
+    String avatarUrl,
+    String bio,
+    Boolean emailVerified
+) {
+    public User(
+        Long id,
+        String username,
+        String passwordHash,
+        String displayName,
+        String role,
+        OffsetDateTime createdAt
+    ) {
+        this(id, username, passwordHash, displayName, role, createdAt, null, null, null, false);
+    }
+}

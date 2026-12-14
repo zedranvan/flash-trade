@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
 import { checkoutApi, formatOrderPayAmount, ticketApi } from '../api/client'
@@ -17,20 +17,34 @@ const isZh = computed(() => locale.value === 'zh')
 const loading = ref(true)
 const order = ref<Order | null>(null)
 const tickets = ref<Ticket[]>([])
+let pollTimer: number | undefined
+let pollAttempts = 0
+
+async function fetchStatus(orderId: number) {
+  const [detailRes, tList] = await Promise.all([
+    checkoutApi.getDetail(orderId),
+    ticketApi.listByOrder(orderId),
+  ])
+  order.value = detailRes.order
+  tickets.value = tList
+  if (detailRes.order.status === 'CREATED' && pollAttempts < 8) {
+    pollAttempts += 1
+    pollTimer = window.setTimeout(() => fetchStatus(orderId), 1500)
+  }
+}
 
 onMounted(async () => {
   const orderId = Number(route.params.id)
   if (!orderId) return
   try {
-    const [detailRes, tList] = await Promise.all([
-      checkoutApi.getDetail(orderId),
-      ticketApi.listByOrder(orderId),
-    ])
-    order.value = detailRes.order
-    tickets.value = tList
+    await fetchStatus(orderId)
   } finally {
     loading.value = false
   }
+})
+
+onUnmounted(() => {
+  if (pollTimer) window.clearTimeout(pollTimer)
 })
 </script>
 
@@ -38,9 +52,19 @@ onMounted(async () => {
   <div class="min-h-[calc(100vh-68px)] bg-canvas py-12">
     <div class="eb-container max-w-[760px]">
       <BaseCard v-if="!loading && order" class="text-center">
-        <BaseBadge tone="highlight">{{ isZh ? '支付成功 · 已出票' : 'PAYMENT CONFIRMED' }}</BaseBadge>
+        <BaseBadge :tone="order.status === 'PAID' ? 'highlight' : 'brand'">
+          {{
+            order.status === 'PAID'
+              ? (isZh ? '支付成功 · 已出票' : 'PAYMENT CONFIRMED')
+              : (isZh ? '等待网关回调确认中...' : 'CONFIRMING PAYMENT...')
+          }}
+        </BaseBadge>
         <h1 class="mt-3 mb-2 text-[28px] font-extrabold tracking-[-0.02em] text-ink">
-          {{ isZh ? '你的电子票已准备就绪' : 'Your e-tickets are ready!' }}
+          {{
+            order.status === 'PAID'
+              ? (isZh ? '你的电子票已准备就绪' : 'Your e-tickets are ready!')
+              : (isZh ? '正在同步支付网关出票結果' : 'Syncing payment confirmation')
+          }}
         </h1>
         <p class="m-0 text-[14px] text-ink-3">
           {{ isZh ? `订单 #${order.id} · 实付 ${formatOrderPayAmount(order)}` : `Order #${order.id} · Paid ${formatOrderPayAmount(order)}` }}

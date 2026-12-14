@@ -42,8 +42,9 @@ async function loadDetail() {
     ])
     detail.value = res
     channels.value = chList
+    const stripe = chList.find((c) => c.channelCode === 'STRIPE' && c.enabled)
     const alipay = chList.find((c) => c.channelCode === 'ALIPAY_SANDBOX' && c.enabled)
-    selectedChannel.value = alipay ? 'ALIPAY_SANDBOX' : 'MOCK'
+    selectedChannel.value = stripe ? 'STRIPE' : alipay ? 'ALIPAY_SANDBOX' : 'MOCK'
     remainingSec.value = res.remainingSeconds
     buyerForm.buyerName = res.buyerName || ''
     buyerForm.buyerEmail = res.buyerEmail || ''

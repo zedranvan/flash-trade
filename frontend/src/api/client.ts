@@ -80,12 +80,29 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
-  register: (username: string, password: string, displayName: string) =>
+  register: (username: string, password: string, displayName: string, email?: string) =>
     request<AuthResponse>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password, displayName }),
+      body: JSON.stringify({ username, password, displayName, email: email || undefined }),
     }),
   me: () => request<AuthUser>('/api/auth/me'),
+  getProfile: () => request<import('../types').UserProfile>('/api/auth/profile'),
+  updateProfile: (payload: {
+    displayName: string
+    email?: string
+    avatarUrl?: string
+    bio?: string
+  }) =>
+    request<import('../types').UserProfile>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  changePassword: (payload: { currentPassword?: string; newPassword: string }) =>
+    request<string>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  oauthProviders: () => request<import('../types').OAuthProviderInfo[]>('/api/auth/oauth/providers'),
 }
 
 export const eventApi = {

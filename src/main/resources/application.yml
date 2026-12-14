@@ -52,6 +52,13 @@ app:
   auth:
     secret: ${AUTH_SECRET:flash-trade-dev-secret-change-in-prod-2026}
     token-ttl-seconds: ${AUTH_TOKEN_TTL_SECONDS:86400}
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    github:
+      client-id: ${GITHUB_CLIENT_ID:}
+      client-secret: ${GITHUB_CLIENT_SECRET:}
   sync:
     secret: ${SYNC_SECRET:flash-trade-sync-secret-dev}
   sql:
@@ -65,6 +72,11 @@ app:
       app-id: ${ALIPAY_APP_ID:}
       private-key: ${ALIPAY_PRIVATE_KEY:}
       alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
+    stripe:
+      api-base-url: ${STRIPE_API_BASE_URL:https://api.stripe.com}
+      secret-key: ${STRIPE_SECRET_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+      webhook-max-skew-seconds: ${STRIPE_WEBHOOK_MAX_SKEW_SECONDS:300}
   fx:
     api-url: ${FX_API_URL:https://api.frankfurter.dev/v2/rates?base=USD&quotes=CNY,HKD,JPY,EUR,SGD,GBP}
     auto-sync: ${FX_AUTO_SYNC:false}
