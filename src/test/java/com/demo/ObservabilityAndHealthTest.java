@@ -12,6 +12,7 @@ import com.demo.controller.FxRateController;
 import com.demo.controller.HealthController;
 import com.demo.controller.OrderController;
 import com.demo.controller.OrganizerController;
+import com.demo.controller.PaymentGatewayController;
 import com.demo.controller.PaymentWebhookController;
 import com.demo.controller.PricingController;
 import com.demo.controller.PromoCodeController;
@@ -103,6 +104,7 @@ class ObservabilityAndHealthTest {
             HealthController.class,
             OrderController.class,
             OrganizerController.class,
+            PaymentGatewayController.class,
             PaymentWebhookController.class,
             PricingController.class,
             PromoCodeController.class,

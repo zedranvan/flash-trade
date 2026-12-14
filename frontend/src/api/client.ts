@@ -31,6 +31,8 @@ import type {
   PricingLineInput,
   PricingQuote,
   OrderCheckoutDetail,
+  PaymentChannelInfo,
+  PaymentSessionResult,
 } from '../types'
 
 const TOKEN_KEY = 'flashtrade_token'
@@ -363,6 +365,15 @@ export const checkoutApi = {
   updateBuyer: (orderId: number, payload: { buyerName: string; buyerEmail: string }) =>
     request<OrderCheckoutDetail>(`/api/checkout/orders/${orderId}/buyer`, {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+}
+
+export const paymentGatewayApi = {
+  listChannels: () => request<PaymentChannelInfo[]>('/api/payments/channels'),
+  createSession: (payload: { orderId: number; channel: string; returnUrl?: string }) =>
+    request<PaymentSessionResult>('/api/payments/create', {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
 }

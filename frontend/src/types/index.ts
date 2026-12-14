@@ -375,3 +375,20 @@ export interface OrganizerAttendeeRow {
   verifiedAt: string | null
   createdAt: string
 }
+
+export interface PaymentChannelInfo {
+  channelCode: string
+  displayName: string
+  enabled: boolean
+  hint: string
+}
+
+export interface PaymentSessionResult {
+  orderId: number
+  channel: string
+  mode: 'INSTANT' | 'REDIRECT'
+  paymentUrl: string | null
+  outTradeNo: string | null
+  status: string
+  message: string
+}

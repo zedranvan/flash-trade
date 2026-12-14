@@ -3,12 +3,12 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Timer } from '@element-plus/icons-vue'
-import { checkoutApi, formatMoney, formatOrderPayAmount, orderApi } from '../api/client'
+import { checkoutApi, formatMoney, formatOrderPayAmount, paymentGatewayApi } from '../api/client'
 import { useI18n } from '../stores/i18n'
 import BaseBadge from '../components/base/BaseBadge.vue'
 import BaseButton from '../components/base/BaseButton.vue'
 import BaseCard from '../components/base/BaseCard.vue'
-import type { OrderCheckoutDetail } from '../types'
+import type { OrderCheckoutDetail, PaymentChannelInfo } from '../types'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +18,8 @@ const isZh = computed(() => locale.value === 'zh')
 const loading = ref(true)
 const paying = ref(false)
 const detail = ref<OrderCheckoutDetail | null>(null)
+const channels = ref<PaymentChannelInfo[]>([])
+const selectedChannel = ref('MOCK')
 const remainingSec = ref(0)
 const buyerForm = reactive({ buyerName: '', buyerEmail: '' })
 
@@ -34,8 +36,14 @@ async function loadDetail() {
   if (!orderId) return
   loading.value = true
   try {
-    const res = await checkoutApi.getDetail(orderId)
+    const [res, chList] = await Promise.all([
+      checkoutApi.getDetail(orderId),
+      paymentGatewayApi.listChannels().catch(() => [] as PaymentChannelInfo[]),
+    ])
     detail.value = res
+    channels.value = chList
+    const alipay = chList.find((c) => c.channelCode === 'ALIPAY_SANDBOX' && c.enabled)
+    selectedChannel.value = alipay ? 'ALIPAY_SANDBOX' : 'MOCK'
     remainingSec.value = res.remainingSeconds
     buyerForm.buyerName = res.buyerName || ''
     buyerForm.buyerEmail = res.buyerEmail || ''
@@ -56,7 +64,15 @@ async function handleConfirmPayment() {
         buyerEmail: buyerForm.buyerEmail.trim(),
       })
     }
-    await orderApi.pay(detail.value.order.id)
+    const session = await paymentGatewayApi.createSession({
+      orderId: detail.value.order.id,
+      channel: selectedChannel.value,
+      returnUrl: `${window.location.origin}/orders/${detail.value.order.id}/success`,
+    })
+    if (session.mode === 'REDIRECT' && session.paymentUrl) {
+      window.location.href = session.paymentUrl
+      return
+    }
     ElMessage.success(isZh.value ? '支付成功，电子票已签发！' : 'Payment confirmed! E-tickets issued.')
     router.replace(`/orders/${detail.value.order.id}/success`)
   } catch (err) {
@@ -146,6 +162,36 @@ onUnmounted(() => {
                     class="h-11 w-full rounded-[10px] border border-line bg-surface px-3.5 text-[14px] text-ink outline-none focus:border-ink"
                   />
                 </div>
+              </div>
+            </BaseCard>
+
+            <!-- Payment Channel Selector (Plugin Router) -->
+            <BaseCard v-if="channels.length > 0 && detail.order.status === 'CREATED'">
+              <h2 class="m-0 text-[16px] font-extrabold text-ink">
+                {{ isZh ? '选择支付渠道' : 'Payment Method' }}
+              </h2>
+              <div class="mt-3.5 space-y-2.5">
+                <button
+                  v-for="ch in channels"
+                  :key="ch.channelCode"
+                  type="button"
+                  :disabled="!ch.enabled"
+                  class="flex w-full cursor-pointer items-center justify-between rounded-[10px] border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55"
+                  :class="
+                    selectedChannel === ch.channelCode
+                      ? 'border-brand bg-[#fff9f7] ring-1 ring-brand/25'
+                      : 'border-line bg-surface hover:bg-canvas'
+                  "
+                  @click="selectedChannel = ch.channelCode"
+                >
+                  <div>
+                    <p class="m-0 text-[14px] font-bold text-ink">{{ ch.displayName }}</p>
+                    <p class="mt-0.5 mb-0 text-[12px] text-ink-3">{{ ch.hint }}</p>
+                  </div>
+                  <BaseBadge :tone="ch.enabled ? 'highlight' : 'neutral'">
+                    {{ ch.enabled ? (isZh ? '可用' : 'READY') : (isZh ? '待配密钥' : 'CONFIG') }}
+                  </BaseBadge>
+                </button>
               </div>
             </BaseCard>
 

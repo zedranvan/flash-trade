@@ -58,6 +58,13 @@ app:
     slow-threshold-ms: ${SLOW_SQL_THRESHOLD_MS:100}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
+  public-base-url: ${PUBLIC_BASE_URL:https://flash-trade-bwz3.onrender.com}
+  payment:
+    alipay:
+      gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi-sandbox.dl.alipaydev.com/gateway.do}
+      app-id: ${ALIPAY_APP_ID:}
+      private-key: ${ALIPAY_PRIVATE_KEY:}
+      alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
   fx:
     api-url: ${FX_API_URL:https://api.frankfurter.dev/v2/rates?base=USD&quotes=CNY,HKD,JPY,EUR,SGD,GBP}
     auto-sync: ${FX_AUTO_SYNC:false}
