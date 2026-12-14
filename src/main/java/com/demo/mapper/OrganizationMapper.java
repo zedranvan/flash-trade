@@ -1,8 +1,11 @@
 package com.demo.mapper;
 
 import com.demo.model.Category;
+import com.demo.model.Order;
 import com.demo.model.Organization;
+import com.demo.model.OrganizerAttendeeRow;
 import com.demo.model.OrganizerEvent;
+import com.demo.model.OrganizerEventSummary;
 import com.demo.model.Venue;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -84,4 +87,10 @@ public interface OrganizationMapper {
     int unpublishEvent(@Param("eventId") Long eventId);
 
     int cancelEvent(@Param("eventId") Long eventId);
+
+    OrganizerEventSummary findEventSummary(@Param("eventId") Long eventId);
+
+    List<Order> findOrdersByEventId(@Param("eventId") Long eventId);
+
+    List<OrganizerAttendeeRow> findAttendeesByEventId(@Param("eventId") Long eventId);
 }

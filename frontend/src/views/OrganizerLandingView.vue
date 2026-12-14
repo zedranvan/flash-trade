@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { formatEventDate, organizerApi } from '../api/client'
+import { formatEventDate, formatMoney, formatOrderPayAmount, organizerApi } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useI18n } from '../stores/i18n'
 import BaseBadge from '../components/base/BaseBadge.vue'
@@ -10,7 +10,15 @@ import BaseButton from '../components/base/BaseButton.vue'
 import BaseCard from '../components/base/BaseCard.vue'
 import BaseEmpty from '../components/base/BaseEmpty.vue'
 import BaseTabs from '../components/base/BaseTabs.vue'
-import type { Category, Organization, OrganizerEvent, Venue } from '../types'
+import type {
+  Category,
+  Order,
+  Organization,
+  OrganizerAttendeeRow,
+  OrganizerEvent,
+  OrganizerEventSummary,
+  Venue,
+} from '../types'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -41,6 +49,11 @@ const eventForm = reactive({
 })
 
 const tierTargetEventId = ref<number | null>(null)
+const insightsEventId = ref<number | null>(null)
+const insightsLoading = ref(false)
+const insightsSummary = ref<OrganizerEventSummary | null>(null)
+const insightsOrders = ref<Order[]>([])
+const insightsAttendees = ref<OrganizerAttendeeRow[]>([])
 const tierForm = reactive({
   tierCode: 'GA',
   tierName: 'General Admission',
@@ -215,6 +228,30 @@ function statusTone(status: OrganizerEvent['status']) {
   if (status === 'CANCELED') return 'danger'
   if (status === 'DRAFT') return 'brand'
   return 'neutral'
+}
+
+async function toggleInsights(eventId: number) {
+  if (!activeOrgId.value) return
+  if (insightsEventId.value === eventId) {
+    insightsEventId.value = null
+    return
+  }
+  insightsEventId.value = eventId
+  insightsLoading.value = true
+  try {
+    const [summary, ordList, attList] = await Promise.all([
+      organizerApi.getEventSummary(activeOrgId.value, eventId),
+      organizerApi.listEventOrders(activeOrgId.value, eventId),
+      organizerApi.listEventAttendees(activeOrgId.value, eventId),
+    ])
+    insightsSummary.value = summary
+    insightsOrders.value = ordList
+    insightsAttendees.value = attList
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Failed to load event insights')
+  } finally {
+    insightsLoading.value = false
+  }
 }
 
 watch(activeOrgId, (id) => {
@@ -437,6 +474,13 @@ onMounted(() => {
                       {{ isZh ? '查看前台' : 'View live' }}
                     </BaseButton>
                     <BaseButton
+                      variant="ghost"
+                      size="sm"
+                      @click="toggleInsights(ev.id)"
+                    >
+                      {{ isZh ? '数据与账本' : 'Insights' }}
+                    </BaseButton>
+                    <BaseButton
                       v-if="ev.status !== 'CANCELED' && ev.status !== 'ENDED'"
                       variant="ghost"
                       size="sm"
@@ -509,6 +553,79 @@ onMounted(() => {
                       {{ isZh ? '保存票档' : 'Save tier' }}
                     </BaseButton>
                   </div>
+                </div>
+
+                <!-- Inline Organizer Insights & Ledger Balance Panel -->
+                <div v-if="insightsEventId === ev.id" class="mt-4 rounded-[12px] border border-line bg-canvas p-4">
+                  <div v-if="insightsLoading" class="py-4 text-center text-[12px] text-ink-3">
+                    {{ isZh ? '加载账本与参会人数据...' : 'Loading ledger & attendees...' }}
+                  </div>
+                  <template v-else-if="insightsSummary">
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div class="rounded-[10px] bg-surface p-3">
+                        <p class="m-0 text-[11px] font-bold text-ink-3">{{ isZh ? '已付订单' : 'Paid Orders' }}</p>
+                        <p class="mt-1 mb-0 text-[18px] font-extrabold text-ink">{{ insightsSummary.paidOrderCount }}</p>
+                      </div>
+                      <div class="rounded-[10px] bg-surface p-3">
+                        <p class="m-0 text-[11px] font-bold text-ink-3">{{ isZh ? '出票 / 已核销' : 'Issued / Used' }}</p>
+                        <p class="mt-1 mb-0 text-[18px] font-extrabold text-ink">
+                          {{ insightsSummary.ticketsIssued }} / {{ insightsSummary.ticketsCheckedIn }}
+                        </p>
+                      </div>
+                      <div class="rounded-[10px] bg-surface p-3">
+                        <p class="m-0 text-[11px] font-bold text-ink-3">{{ isZh ? '账本收款' : 'Ledger Gross' }}</p>
+                        <p class="mt-1 mb-0 text-[18px] font-extrabold text-ink">{{ formatMoney(insightsSummary.grossUsdCents) }}</p>
+                      </div>
+                      <div class="rounded-[10px] bg-surface p-3">
+                        <p class="m-0 text-[11px] font-bold text-ink-3">{{ isZh ? '可结算净额' : 'Net Balance' }}</p>
+                        <p class="mt-1 mb-0 text-[18px] font-extrabold text-success">{{ formatMoney(insightsSummary.netUsdCents) }}</p>
+                      </div>
+                    </div>
+
+                    <div class="mt-4 grid gap-4 md:grid-cols-2">
+                      <div>
+                        <p class="m-0 mb-2 text-[12px] font-extrabold text-ink">
+                          {{ isZh ? `订单列表 (${insightsOrders.length})` : `Orders (${insightsOrders.length})` }}
+                        </p>
+                        <div v-if="insightsOrders.length === 0" class="text-[12px] text-ink-3">
+                          {{ isZh ? '暂无订单' : 'No orders yet' }}
+                        </div>
+                        <div v-else class="max-h-44 space-y-1.5 overflow-y-auto">
+                          <div
+                            v-for="ord in insightsOrders"
+                            :key="ord.id"
+                            class="flex items-center justify-between rounded-[8px] bg-surface px-3 py-2 text-[12px]"
+                          >
+                            <span class="font-bold text-ink">#{{ ord.id }} · {{ ord.status }}</span>
+                            <span class="font-semibold text-ink-2">{{ formatOrderPayAmount(ord) }}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <p class="m-0 mb-2 text-[12px] font-extrabold text-ink">
+                          {{ isZh ? `参会人名单 (${insightsAttendees.length})` : `Attendees (${insightsAttendees.length})` }}
+                        </p>
+                        <div v-if="insightsAttendees.length === 0" class="text-[12px] text-ink-3">
+                          {{ isZh ? '暂无已出票参会人' : 'No attendees yet' }}
+                        </div>
+                        <div v-else class="max-h-44 space-y-1.5 overflow-y-auto">
+                          <div
+                            v-for="att in insightsAttendees"
+                            :key="att.ticketId"
+                            class="flex items-center justify-between rounded-[8px] bg-surface px-3 py-2 text-[12px]"
+                          >
+                            <div>
+                              <span class="font-bold text-ink">{{ att.buyerName || 'Guest' }}</span>
+                              <span class="ml-2 font-mono text-[11px] text-ink-3">{{ att.ticketCode }}</span>
+                            </div>
+                            <BaseBadge :tone="att.status === 'USED' ? 'highlight' : att.status === 'VOID' ? 'danger' : 'neutral'">
+                              {{ att.status }}
+                            </BaseBadge>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
                 </div>
               </BaseCard>
             </div>

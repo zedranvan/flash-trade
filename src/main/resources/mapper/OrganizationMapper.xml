@@ -144,4 +144,67 @@
         WHERE id = #{eventId} AND status IN ('DRAFT', 'LIVE', 'UNPUBLISHED')
     </update>
 
+    <select id="findEventSummary" resultType="com.demo.model.OrganizerEventSummary">
+        SELECT
+            #{eventId}::BIGINT AS event_id,
+            (SELECT COUNT(DISTINCT o.id)
+             FROM orders o
+             JOIN ticket_tiers t ON t.id = o.tier_id
+             WHERE t.event_id = #{eventId} AND o.status = 'PAID') AS paid_order_count,
+            (SELECT COUNT(*)
+             FROM tickets tk
+             JOIN ticket_tiers t ON t.id = tk.tier_id
+             WHERE t.event_id = #{eventId} AND tk.status IN ('UNUSED', 'USED')) AS tickets_issued,
+            (SELECT COUNT(*)
+             FROM tickets tk
+             JOIN ticket_tiers t ON t.id = tk.tier_id
+             WHERE t.event_id = #{eventId} AND tk.status = 'USED') AS tickets_checked_in,
+            (SELECT COALESCE(SUM(l.usd_cents), 0)
+             FROM ledger_entries l
+             JOIN orders o ON o.id = l.order_id
+             JOIN ticket_tiers t ON t.id = o.tier_id
+             WHERE t.event_id = #{eventId} AND l.entry_type = 'PAYMENT_IN') AS gross_usd_cents,
+            (SELECT COALESCE(ABS(SUM(l.usd_cents)), 0)
+             FROM ledger_entries l
+             JOIN orders o ON o.id = l.order_id
+             JOIN ticket_tiers t ON t.id = o.tier_id
+             WHERE t.event_id = #{eventId} AND l.entry_type = 'REFUND_OUT') AS refunded_usd_cents,
+            (SELECT COALESCE(SUM(l.usd_cents), 0)
+             FROM ledger_entries l
+             JOIN orders o ON o.id = l.order_id
+             JOIN ticket_tiers t ON t.id = o.tier_id
+             WHERE t.event_id = #{eventId}) AS net_usd_cents
+    </select>
+
+    <select id="findOrdersByEventId" resultType="com.demo.model.Order">
+        SELECT o.id, o.user_id, o.tier_id, o.quantity, o.total_cents, o.promo_code_id, o.discount_cents,
+               o.status, o.idempotency_key, o.payment_no, o.created_at, o.expire_at, o.paid_at,
+               o.currency, o.fx_rate, o.pay_amount_minor
+        FROM orders o
+        JOIN ticket_tiers t ON t.id = o.tier_id
+        WHERE t.event_id = #{eventId}
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="findAttendeesByEventId" resultType="com.demo.model.OrganizerAttendeeRow">
+        SELECT tk.id AS ticket_id,
+               tk.order_id,
+               tk.tier_id,
+               tk.ticket_code,
+               tk.status,
+               COALESCE(NULLIF(tk.attendee_name, ''), NULLIF(o.buyer_name, ''), u.display_name, u.username) AS buyer_name,
+               COALESCE(NULLIF(tk.attendee_email, ''), o.buyer_email) AS buyer_email,
+               tk.gate_id,
+               tk.verified_at,
+               tk.created_at
+        FROM tickets tk
+        JOIN ticket_tiers t ON t.id = tk.tier_id
+        JOIN orders o ON o.id = tk.order_id
+        LEFT JOIN users u ON u.id = tk.user_id
+        WHERE t.event_id = #{eventId}
+        ORDER BY tk.id DESC
+        LIMIT 200
+    </select>
+
 </mapper>

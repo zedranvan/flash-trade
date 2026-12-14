@@ -120,6 +120,27 @@ class OrganizationLifecycleTest {
         verify(outboxMapper).insertEvent(eq("EVENT"), eq("88"), eq("EVENT_CANCELED"), anyString(), eq(5));
     }
 
+    @Test
+    void shouldReturnEventSummaryForOwnerAndBlockCrossOrgViewer() {
+        when(organizationMapper.findMemberRole(100L, 10L)).thenReturn("OWNER");
+        when(organizationMapper.findOrgEventById(88L)).thenReturn(sampleEvent(88L, 100L, "LIVE"));
+        com.demo.model.OrganizerEventSummary mockSummary = new com.demo.model.OrganizerEventSummary();
+        mockSummary.setEventId(88L);
+        mockSummary.setPaidOrderCount(5);
+        mockSummary.setNetUsdCents(45000L);
+        when(organizationMapper.findEventSummary(88L)).thenReturn(mockSummary);
+
+        com.demo.model.OrganizerEventSummary result = service.getEventSummary(100L, 88L, orgAOwner);
+        assertEquals(5, result.getPaidOrderCount());
+        assertEquals(45000L, result.getNetUsdCents());
+
+        when(organizationMapper.findOrgEventById(99L)).thenReturn(sampleEvent(99L, 200L, "LIVE"));
+        BizException ex = assertThrows(BizException.class, () ->
+            service.getEventSummary(100L, 99L, orgAOwner)
+        );
+        assertEquals(403, ex.getCode());
+    }
+
     private OrganizerEvent sampleEvent(Long id, Long orgId, String status) {
         return new OrganizerEvent(
             id, orgId, 1L, 1, "org-100-demo", "Demo Show", "concert",

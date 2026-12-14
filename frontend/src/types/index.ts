@@ -352,3 +352,26 @@ export interface OrderCheckoutDetail {
   buyerEmail: string | null
   remainingSeconds: number
 }
+
+export interface OrganizerEventSummary {
+  eventId: number
+  paidOrderCount: number
+  ticketsIssued: number
+  ticketsCheckedIn: number
+  grossUsdCents: number
+  refundedUsdCents: number
+  netUsdCents: number
+}
+
+export interface OrganizerAttendeeRow {
+  ticketId: number
+  orderId: number
+  tierId: number
+  ticketCode: string
+  status: string
+  buyerName: string | null
+  buyerEmail: string | null
+  gateId: string | null
+  verifiedAt: string | null
+  createdAt: string
+}

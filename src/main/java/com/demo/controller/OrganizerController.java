@@ -4,8 +4,11 @@ import com.demo.common.ApiResponse;
 import com.demo.common.AuthInterceptor;
 import com.demo.model.Category;
 import com.demo.model.EventSyncRequest;
+import com.demo.model.Order;
 import com.demo.model.Organization;
+import com.demo.model.OrganizerAttendeeRow;
 import com.demo.model.OrganizerEvent;
+import com.demo.model.OrganizerEventSummary;
 import com.demo.model.Venue;
 import com.demo.service.AuthService;
 import com.demo.service.OrganizationService;
@@ -133,6 +136,36 @@ public class OrganizerController {
     ) {
         AuthService.AuthUser user = AuthInterceptor.currentUser(request);
         return ApiResponse.ok(organizationService.cancelEvent(orgId, eventId, user));
+    }
+
+    @GetMapping("/api/organizations/{orgId}/events/{eventId}/summary")
+    public ApiResponse<OrganizerEventSummary> getEventSummary(
+        @PathVariable Long orgId,
+        @PathVariable Long eventId,
+        HttpServletRequest request
+    ) {
+        AuthService.AuthUser user = AuthInterceptor.currentUser(request);
+        return ApiResponse.ok(organizationService.getEventSummary(orgId, eventId, user));
+    }
+
+    @GetMapping("/api/organizations/{orgId}/events/{eventId}/orders")
+    public ApiResponse<List<Order>> listEventOrders(
+        @PathVariable Long orgId,
+        @PathVariable Long eventId,
+        HttpServletRequest request
+    ) {
+        AuthService.AuthUser user = AuthInterceptor.currentUser(request);
+        return ApiResponse.ok(organizationService.listEventOrders(orgId, eventId, user));
+    }
+
+    @GetMapping("/api/organizations/{orgId}/events/{eventId}/attendees")
+    public ApiResponse<List<OrganizerAttendeeRow>> listEventAttendees(
+        @PathVariable Long orgId,
+        @PathVariable Long eventId,
+        HttpServletRequest request
+    ) {
+        AuthService.AuthUser user = AuthInterceptor.currentUser(request);
+        return ApiResponse.ok(organizationService.listEventAttendees(orgId, eventId, user));
     }
 
     public record CreateOrganizationRequest(String name, String description) {}

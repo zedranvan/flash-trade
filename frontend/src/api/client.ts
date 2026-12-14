@@ -26,6 +26,8 @@ import type {
   Venue,
   Category,
   OrganizerEvent,
+  OrganizerEventSummary,
+  OrganizerAttendeeRow,
   PricingLineInput,
   PricingQuote,
   OrderCheckoutDetail,
@@ -331,6 +333,12 @@ export const organizerApi = {
     request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/unpublish`, { method: 'POST' }),
   cancelEvent: (orgId: number, eventId: number) =>
     request<OrganizerEvent>(`/api/organizations/${orgId}/events/${eventId}/cancel`, { method: 'POST' }),
+  getEventSummary: (orgId: number, eventId: number) =>
+    request<OrganizerEventSummary>(`/api/organizations/${orgId}/events/${eventId}/summary`),
+  listEventOrders: (orgId: number, eventId: number) =>
+    request<Order[]>(`/api/organizations/${orgId}/events/${eventId}/orders`),
+  listEventAttendees: (orgId: number, eventId: number) =>
+    request<OrganizerAttendeeRow[]>(`/api/organizations/${orgId}/events/${eventId}/attendees`),
 }
 
 export const checkoutApi = {

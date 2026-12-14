@@ -6,8 +6,11 @@ import com.demo.mapper.OrganizationMapper;
 import com.demo.mapper.OutboxMapper;
 import com.demo.model.Category;
 import com.demo.model.EventSyncRequest;
+import com.demo.model.Order;
 import com.demo.model.Organization;
+import com.demo.model.OrganizerAttendeeRow;
 import com.demo.model.OrganizerEvent;
+import com.demo.model.OrganizerEventSummary;
 import com.demo.model.Venue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -251,6 +254,34 @@ public class OrganizationService {
         String role = organizationMapper.findMemberRole(orgId, user.userId());
         if (role == null || !allowedRoles.contains(role)) {
             throw new BizException(403, "權限不足：你不屬於此主辦方組織或角色權限不足");
+        }
+    }
+
+    public OrganizerEventSummary getEventSummary(Long orgId, Long eventId, AuthService.AuthUser user) {
+        ensureMemberRole(orgId, user, VIEW_ROLES);
+        verifyReadOwnership(orgId, eventId);
+        return organizationMapper.findEventSummary(eventId);
+    }
+
+    public List<Order> listEventOrders(Long orgId, Long eventId, AuthService.AuthUser user) {
+        ensureMemberRole(orgId, user, VIEW_ROLES);
+        verifyReadOwnership(orgId, eventId);
+        return organizationMapper.findOrdersByEventId(eventId);
+    }
+
+    public List<OrganizerAttendeeRow> listEventAttendees(Long orgId, Long eventId, AuthService.AuthUser user) {
+        ensureMemberRole(orgId, user, VIEW_ROLES);
+        verifyReadOwnership(orgId, eventId);
+        return organizationMapper.findAttendeesByEventId(eventId);
+    }
+
+    private void verifyReadOwnership(Long orgId, Long eventId) {
+        OrganizerEvent event = organizationMapper.findOrgEventById(eventId);
+        if (event == null) {
+            throw new BizException(404, "活動不存在");
+        }
+        if (event.organizationId() == null || !orgId.equals(event.organizationId())) {
+            throw new BizException(403, "無權查看其他主辦方組織的活動數據");
         }
     }
 
