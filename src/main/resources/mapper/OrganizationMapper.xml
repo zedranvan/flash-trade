@@ -47,6 +47,17 @@
         WHERE organization_id = #{organizationId} AND user_id = #{userId}
     </select>
 
+    <select id="isOrganizerMemberForTier" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1
+            FROM ticket_tiers tt
+            JOIN events e ON e.id = tt.event_id
+            JOIN organization_members om ON om.organization_id = e.organization_id
+            WHERE tt.id = #{tierId}
+              AND om.user_id = #{userId}
+        )
+    </select>
+
     <select id="findAllCategories" resultType="com.demo.model.Category">
         SELECT id, code, name_en, name_zh, sort_order
         FROM categories

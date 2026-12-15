@@ -244,6 +244,9 @@ onUnmounted(() => {
                   {{ locale === 'zh' ? '个人中心与安全设置' : 'Account Settings' }}
                 </el-dropdown-item>
                 <el-dropdown-item @click="router.push('/wallet')">{{ t('myTicketsOrders') }}</el-dropdown-item>
+                <el-dropdown-item @click="router.push('/checkin')">
+                  {{ locale === 'zh' ? '现场扫码核销台' : 'Gate Check-In Scanner' }}
+                </el-dropdown-item>
                 <el-dropdown-item v-if="auth.isAdmin" @click="router.push('/admin')">{{ t('organizerConsole') }}</el-dropdown-item>
                 <el-dropdown-item v-else @click="router.push('/organizer')">{{ t('createEvents') }}</el-dropdown-item>
                 <el-dropdown-item divided @click="auth.logout()">{{ t('signOut') }}</el-dropdown-item>

@@ -41,6 +41,11 @@ const router = createRouter({
       component: () => import('../views/ProfileView.vue'),
     },
     {
+      path: '/checkin',
+      name: 'checkin',
+      component: () => import('../views/CheckInScannerView.vue'),
+    },
+    {
       path: '/organizer',
       name: 'organizer',
       component: () => import('../views/OrganizerLandingView.vue'),

@@ -2,6 +2,7 @@ package com.demo.service;
 
 import com.demo.common.BizException;
 import com.demo.mapper.OrderItemMapper;
+import com.demo.mapper.OrganizationMapper;
 import com.demo.mapper.TicketMapper;
 import com.demo.model.Order;
 import com.demo.model.OrderItem;
@@ -21,6 +22,7 @@ public class CheckInService {
     private final TicketMapper ticketMapper;
     private final TicketCacheService cacheService;
     private OrderItemMapper orderItemMapper;
+    private OrganizationMapper organizationMapper;
 
     public CheckInService(TicketMapper ticketMapper, TicketCacheService cacheService) {
         this.ticketMapper = ticketMapper;
@@ -30,6 +32,11 @@ public class CheckInService {
     @Autowired(required = false)
     public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
         this.orderItemMapper = orderItemMapper;
+    }
+
+    @Autowired(required = false)
+    public void setOrganizationMapper(OrganizationMapper organizationMapper) {
+        this.organizationMapper = organizationMapper;
     }
 
     public void issueTicketsForOrder(Order order) {
@@ -73,13 +80,16 @@ public class CheckInService {
         String normalizedCode = ticketCode.trim().toUpperCase();
         String gate = (gateId == null || gateId.isBlank()) ? "GATE-01" : gateId.trim();
 
-        // 若為非管理員自助核銷，先檢驗票券歸屬權防止水平越權盜刷他人票券
+        // 若為非管理員核銷，放行持票人本人或該活動所屬主辦方組織成員，防止水平越權盜刷他人票券
         if (operator != null && !"ADMIN".equals(operator.role())) {
             Ticket target = ticketMapper.findByCode(normalizedCode);
             if (target == null) {
                 throw new BizException(404, "無效核銷碼，票券不存在");
             }
-            if (!target.userId().equals(operator.userId())) {
+            boolean isTicketOwner = target.userId().equals(operator.userId());
+            boolean isEventOrganizer = organizationMapper != null
+                && organizationMapper.isOrganizerMemberForTier(target.tierId(), operator.userId());
+            if (!isTicketOwner && !isEventOrganizer) {
                 throw new BizException(403, "無權核銷他人電子票");
             }
         }

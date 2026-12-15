@@ -39,6 +39,8 @@ public interface OrganizationMapper {
 
     String findMemberRole(@Param("organizationId") Long organizationId, @Param("userId") Long userId);
 
+    boolean isOrganizerMemberForTier(@Param("tierId") Long tierId, @Param("userId") Long userId);
+
     List<Category> findAllCategories();
 
     Category findCategoryByCode(@Param("code") String code);
