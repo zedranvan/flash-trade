@@ -36,13 +36,13 @@ print("" if cur is None else cur)
 }
 
 echo "================================================================"
-echo " flash-trade v1.0 真实环境端到端验收 (15 项检查)"
+echo " flash-trade v2.0 全链路集成验收 (V1~V13, 22 项检查)"
 echo " Target: ${BASE_URL}"
 echo "================================================================"
 
 # [1] Health + DB UP + X-Request-Id
 echo ""
-echo ">>> [1/15] 健康检查、数据库连接与 X-Request-Id"
+echo ">>> [1/22] 健康检查、数据库连接与 X-Request-Id"
 HDR_FILE=$(mktemp)
 BODY=$(curl -sS -D "$HDR_FILE" "${BASE_URL}/api/health")
 DB_STATUS=$(echo "$BODY" | json_get "data.database")
@@ -55,9 +55,9 @@ else
 fi
 
 # [2] SPA History mode fallback
-echo ">>> [2/14] Vue History 模式路由转发（无 # 刷新不 404）"
+echo ">>> [2/22] Vue History 模式路由转发（含 /profile 与 /checkin，无 # 刷新不 404）"
 SPA_OK=1
-for route in "/" "/events/1" "/wallet" "/auth" "/organizer"; do
+for route in "/" "/events/4" "/wallet" "/auth" "/profile" "/checkin" "/organizer"; do
   CODE=$(curl -sS -o /dev/null -w "%{http_code}" "${BASE_URL}${route}")
   if [[ "$CODE" != "200" ]]; then
     fail "路由 ${route} 返回 HTTP ${CODE}（期望 200）"
@@ -65,7 +65,7 @@ for route in "/" "/events/1" "/wallet" "/auth" "/organizer"; do
   fi
 done
 if [[ "$SPA_OK" == "1" ]]; then
-  pass "全部 5 个 SPA History 路由返回 HTTP 200"
+  pass "全部 7 个 SPA History 路由返回 HTTP 200"
 fi
 
 # [3] Events catalog + cities + FX rates
@@ -311,9 +311,114 @@ else
   fail "V11 主办方链路异常: org=${ORG_ID}, pubNoTier=${PUB_NO_TIER_HTTP}, idor=${ORG_IDOR_HTTP}, pub=${PUB_STATUS}, unpub=${UNPUB_STATUS}, cancel=${CANCEL_EV_STATUS}"
 fi
 
+# [16] V12 Pricing calculation (6% service fee) + Multi-tier Checkout + Buyer update + Cancel restore
+echo ">>> [16/22] V12 定价引擎（6% 服务费）+ 多票档结账建单 + 购票人信息更新 + 取消回补"
+QUOTE_JSON=$(curl -sS -X POST "${BASE_URL}/api/pricing/calculate" \
+  -H "Content-Type: application/json" \
+  -d "{\"items\":[{\"tierId\":${TEST_TIER_ID},\"quantity\":1}],\"currency\":\"USD\"}")
+QUOTE_SUB=$(echo "$QUOTE_JSON" | json_get "data.subtotalCents")
+QUOTE_FEE=$(echo "$QUOTE_JSON" | json_get "data.serviceFeeCents")
+QUOTE_TOTAL=$(echo "$QUOTE_JSON" | json_get "data.totalCents")
+CHK_JSON=$(curl -sS -X POST "${BASE_URL}/api/checkout/orders" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"items\":[{\"tierId\":${TEST_TIER_ID},\"quantity\":1}],\"currency\":\"USD\",\"idempotencyKey\":\"e2e-chk-${TS}\",\"buyerName\":\"Alice QA\",\"buyerEmail\":\"alice_qa_${TS}@example.com\"}")
+CHK_ORD_ID=$(echo "$CHK_JSON" | json_get "data.order.id")
+UPD_BUYER=$(curl -sS -X PATCH "${BASE_URL}/api/checkout/orders/${CHK_ORD_ID}/buyer" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d '{"buyerName":"Alice Updated","buyerEmail":"alice_updated@example.com"}' | json_get "data.buyerName")
+curl -sS -X POST -H "Authorization: Bearer ${TOKEN_A}" "${BASE_URL}/api/orders/${CHK_ORD_ID}/cancel" > /dev/null
+if [[ -n "$QUOTE_TOTAL" && "$QUOTE_TOTAL" -eq $((QUOTE_SUB + QUOTE_FEE)) && -n "$CHK_ORD_ID" && "$UPD_BUYER" == "Alice Updated" ]]; then
+  pass "V12 计价 (${QUOTE_SUB}+${QUOTE_FEE}=${QUOTE_TOTAL})、结账单 #${CHK_ORD_ID} 与购票人更新通过"
+else
+  fail "V12 计价/结账异常: sub=${QUOTE_SUB}, fee=${QUOTE_FEE}, total=${QUOTE_TOTAL}, ord=${CHK_ORD_ID}, buyer=${UPD_BUYER}"
+fi
+
+# [17] V12 Calendar .ics export (RFC 5545)
+echo ">>> [17/22] V12 活动 .ics 日历导出（RFC 5545）"
+FIRST_EV_ID=$(echo "$EVENTS_JSON" | json_get "data.0.event.id")
+ICS_BODY=$(curl -sS "${BASE_URL}/api/events/${FIRST_EV_ID}/calendar.ics")
+if echo "$ICS_BODY" | grep -q "BEGIN:VCALENDAR" && echo "$ICS_BODY" | grep -q "BEGIN:VEVENT"; then
+  pass "GET /api/events/${FIRST_EV_ID}/calendar.ics 返回合法 RFC 5545 日历流"
+else
+  fail "ICS 日历导出异常"
+fi
+
+# [18] V12 Organizer Insights + Cross-tenant IDOR 403
+echo ">>> [18/22] V12 主办方活动销售洞察 + 跨组织 IDOR 拦截"
+INSIGHT_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${TOKEN_A}" \
+  "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/summary")
+INSIGHT_IDOR=$(curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: Bearer ${TOKEN_B}" \
+  "${BASE_URL}/api/organizations/${ORG_ID}/events/${DRAFT_ID}/summary")
+if [[ "$INSIGHT_HTTP" == "200" && "$INSIGHT_IDOR" == "403" ]]; then
+  pass "主办方销售洞察正常返回 200，跨组织越权查数拦截 403"
+else
+  fail "主办方洞察异常: own=${INSIGHT_HTTP}, idor=${INSIGHT_IDOR}"
+fi
+
+# [19] Payment Gateway channels + Stripe Webhook anti-forgery 400
+echo ">>> [19/22] 支付中台渠道列表 + Stripe Webhook 伪造签名 400 拦截"
+CH_JSON=$(curl -sS "${BASE_URL}/api/payments/channels")
+HAS_STRIPE=$(echo "$CH_JSON" | grep -c '"STRIPE"' || true)
+STRIPE_BAD_SIG=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/payments/stripe/webhook" \
+  -H "Content-Type: application/json" -H "Stripe-Signature: t=1700000000,v1=deadbeef" \
+  -d '{"type":"checkout.session.completed"}')
+if [[ "$HAS_STRIPE" -ge 1 && "$STRIPE_BAD_SIG" == "400" ]]; then
+  pass "支付中台包含 STRIPE 插件，伪造 Stripe-Signature 严格拦截 (HTTP 400)"
+else
+  fail "支付中台或 Stripe 验签异常: hasStripe=${HAS_STRIPE}, badSigHttp=${STRIPE_BAD_SIG}"
+fi
+
+# [20] V13 Register with email + Email dual-login + Duplicate email 409
+echo ">>> [20/22] V13 邮箱注册 + 邮箱大小写不敏感登录 + 重复邮箱 409 拦截"
+EMAIL_C="e2e_c_${TS}@example.com"
+REG_C_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/auth/register" \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"e2e_c_${TS}\",\"password\":\"Pass123456\",\"displayName\":\"Email User\",\"email\":\"${EMAIL_C}\"}")
+TOKEN_C=$(curl -sS -X POST "${BASE_URL}/api/auth/login" -H "Content-Type: application/json" \
+  -d "{\"username\":\"E2E_C_${TS}@EXAMPLE.COM\",\"password\":\"Pass123456\"}" | json_get "data.token")
+DUP_EMAIL_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/auth/register" \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"e2e_c2_${TS}\",\"password\":\"Pass123456\",\"displayName\":\"Dup Email\",\"email\":\"${EMAIL_C}\"}")
+if [[ "$REG_C_HTTP" == "200" && -n "$TOKEN_C" && "$DUP_EMAIL_HTTP" == "409" ]]; then
+  pass "V13 邮箱注册、大写邮箱登录成功，重复邮箱注册被 409 拦截"
+else
+  fail "V13 邮箱登录链路异常: reg=${REG_C_HTTP}, tokenLen=${#TOKEN_C}, dupEmail=${DUP_EMAIL_HTTP}"
+fi
+
+# [21] V13 Profile update + XSS avatar URL rejection + Change password
+echo ">>> [21/22] V13 个人中心改资料 + 恶意头像 URL 拦截 + 修改密码闭环"
+BAD_AVATAR_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X PATCH "${BASE_URL}/api/auth/profile" \
+  -H "Authorization: Bearer ${TOKEN_C}" -H "Content-Type: application/json" \
+  -d '{"displayName":"Bad","avatarUrl":"javascript:alert(1)"}')
+PROF_NAME=$(curl -sS -X PATCH "${BASE_URL}/api/auth/profile" \
+  -H "Authorization: Bearer ${TOKEN_C}" -H "Content-Type: application/json" \
+  -d '{"displayName":"Profile Verified","bio":"Integration test ok"}' | json_get "data.displayName")
+CHG_PWD_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/auth/change-password" \
+  -H "Authorization: Bearer ${TOKEN_C}" -H "Content-Type: application/json" \
+  -d '{"currentPassword":"Pass123456","newPassword":"NewPass9876"}')
+NEW_LOGIN_TOKEN=$(curl -sS -X POST "${BASE_URL}/api/auth/login" -H "Content-Type: application/json" \
+  -d "{\"username\":\"${EMAIL_C}\",\"password\":\"NewPass9876\"}" | json_get "data.token")
+if [[ "$BAD_AVATAR_HTTP" == "400" && "$PROF_NAME" == "Profile Verified" && "$CHG_PWD_HTTP" == "200" && -n "$NEW_LOGIN_TOKEN" ]]; then
+  pass "V13 恶意头像拦截(400)、资料更新与改密后新密码登录全部通过"
+else
+  fail "V13 个人中心异常: badAvatar=${BAD_AVATAR_HTTP}, name=${PROF_NAME}, chgPwd=${CHG_PWD_HTTP}, newLogin=${#NEW_LOGIN_TOKEN}"
+fi
+
+# [22] V13 OAuth 2.0 providers + Tampered state rejection
+echo ">>> [22/22] V13 OAuth 2.0 (Google/GitHub) 渠道查询 + 篡改 state 回跳防护"
+OAUTH_JSON=$(curl -sS "${BASE_URL}/api/auth/oauth/providers")
+HAS_GOOGLE=$(echo "$OAUTH_JSON" | grep -c '"GOOGLE"' || true)
+HAS_GITHUB=$(echo "$OAUTH_JSON" | grep -c '"GITHUB"' || true)
+OAUTH_BAD_LOC=$(curl -sS -D - -o /dev/null "${BASE_URL}/api/auth/oauth/google/callback?code=fake&state=tampered.sig" | grep -i '^location:' | tr -d '\r')
+if [[ "$HAS_GOOGLE" -ge 1 && "$HAS_GITHUB" -ge 1 && "$OAUTH_BAD_LOC" == *"oauth_error="* ]]; then
+  pass "OAuth 渠道包含 GOOGLE/GITHUB，篡改 state 被安全重定向至 oauth_error"
+else
+  fail "OAuth 渠道或 state 防护异常: google=${HAS_GOOGLE}, github=${HAS_GITHUB}, loc=${OAUTH_BAD_LOC}"
+fi
+
 echo ""
 echo "================================================================"
-echo " 验收汇总: PASS=${PASS_COUNT} / FAIL=${FAIL_COUNT} (Total=15)"
+echo " 验收汇总: PASS=${PASS_COUNT} / FAIL=${FAIL_COUNT} (Total=22)"
 echo "================================================================"
 if [[ "$FAIL_COUNT" -gt 0 ]]; then
   exit 1
