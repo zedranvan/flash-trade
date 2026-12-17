@@ -318,7 +318,7 @@ QUOTE_JSON=$(curl -sS -X POST "${BASE_URL}/api/pricing/calculate" \
   -d "{\"items\":[{\"tierId\":${TEST_TIER_ID},\"quantity\":1}],\"currency\":\"USD\"}")
 QUOTE_SUB=$(echo "$QUOTE_JSON" | json_get "data.subtotalCents")
 QUOTE_FEE=$(echo "$QUOTE_JSON" | json_get "data.serviceFeeCents")
-QUOTE_TOTAL=$(echo "$QUOTE_JSON" | json_get "data.totalCents")
+QUOTE_TOTAL=$(echo "$QUOTE_JSON" | json_get "data.totalUsdCents")
 CHK_JSON=$(curl -sS -X POST "${BASE_URL}/api/checkout/orders" \
   -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
   -d "{\"items\":[{\"tierId\":${TEST_TIER_ID},\"quantity\":1}],\"currency\":\"USD\",\"idempotencyKey\":\"e2e-chk-${TS}\",\"buyerName\":\"Alice QA\",\"buyerEmail\":\"alice_qa_${TS}@example.com\"}")

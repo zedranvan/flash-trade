@@ -101,6 +101,13 @@ class AuthProfileAndOAuthTest {
         authService.updateProfile(20L, okReq);
         verify(userMapper).updateProfile(20L, "Bob Lin", "bob2@example.com", "https://cdn.example.com/bob.png", "Live music fan");
 
+        // Partial PATCH omitting email/avatar must preserve existing email
+        UpdateProfileRequest partialReq = new UpdateProfileRequest();
+        partialReq.setDisplayName("Bob Partial");
+        partialReq.setBio("Only bio updated");
+        authService.updateProfile(20L, partialReq);
+        verify(userMapper).updateProfile(20L, "Bob Partial", "bob@example.com", null, "Only bio updated");
+
         // OAuth-only user can set initial local password without currentPassword
         ChangePasswordRequest pwdReq = new ChangePasswordRequest();
         pwdReq.setNewPassword("newpass123");

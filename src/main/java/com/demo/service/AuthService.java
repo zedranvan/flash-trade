@@ -125,7 +125,9 @@ public class AuthService {
             throw new BizException(400, "顯示名稱不可超過 60 個字元");
         }
 
-        String cleanEmail = normalizeOptionalEmail(req.getEmail());
+        String cleanEmail = (req.getEmail() == null)
+            ? existing.email()
+            : normalizeOptionalEmail(req.getEmail());
         if (cleanEmail != null) {
             User conflict = userMapper.findByEmail(cleanEmail);
             if (conflict != null && !conflict.id().equals(userId)) {
@@ -133,9 +135,9 @@ public class AuthService {
             }
         }
 
-        String avatarUrl = (req.getAvatarUrl() == null || req.getAvatarUrl().isBlank())
-            ? null
-            : req.getAvatarUrl().trim();
+        String avatarUrl = (req.getAvatarUrl() == null)
+            ? existing.avatarUrl()
+            : (req.getAvatarUrl().isBlank() ? null : req.getAvatarUrl().trim());
         if (avatarUrl != null && !avatarUrl.startsWith("http://") && !avatarUrl.startsWith("https://")) {
             throw new BizException(400, "頭像網址須為 http:// 或 https:// 開頭");
         }
@@ -143,7 +145,9 @@ public class AuthService {
             throw new BizException(400, "頭像網址過長");
         }
 
-        String bio = (req.getBio() == null || req.getBio().isBlank()) ? null : req.getBio().trim();
+        String bio = (req.getBio() == null)
+            ? existing.bio()
+            : (req.getBio().isBlank() ? null : req.getBio().trim());
         if (bio != null && bio.length() > 300) {
             throw new BizException(400, "個人簡介不可超過 300 個字元");
         }
