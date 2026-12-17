@@ -114,7 +114,13 @@ export const eventApi = {
     return request<EventWithTiers[]>(`/api/events${qs ? `?${qs}` : ''}`)
   },
   cities: () => request<string[]>('/api/events/cities'),
+  suggest: (q = '') =>
+    request<import('../types').SearchSuggestionResponse>(
+      `/api/events/suggest${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`
+    ),
   detail: (id: number) => request<EventWithTiers>(`/api/events/${id}`),
+  related: (id: number, limit = 4) =>
+    request<EventWithTiers[]>(`/api/events/${id}/related?limit=${limit}`),
 }
 
 export const orderApi = {

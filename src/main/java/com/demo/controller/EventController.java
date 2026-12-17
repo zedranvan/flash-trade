@@ -6,6 +6,7 @@ import com.demo.model.DashboardStats;
 import com.demo.model.Event;
 import com.demo.model.EventSyncRequest;
 import com.demo.model.EventWithTiers;
+import com.demo.model.SearchSuggestionResponse;
 import com.demo.model.TicketTier;
 import com.demo.model.UpdateTierRequest;
 import com.demo.service.EventService;
@@ -41,9 +42,22 @@ public class EventController {
         return ApiResponse.ok(eventService.listCities());
     }
 
+    @GetMapping("/api/events/suggest")
+    public ApiResponse<SearchSuggestionResponse> suggest(@RequestParam(value = "q", required = false) String q) {
+        return ApiResponse.ok(eventService.suggest(q));
+    }
+
     @GetMapping("/api/events/{id}")
     public ApiResponse<EventWithTiers> getEvent(@PathVariable Long id) {
         return ApiResponse.ok(eventService.getEventDetail(id));
+    }
+
+    @GetMapping("/api/events/{id}/related")
+    public ApiResponse<List<EventWithTiers>> getRelatedEvents(
+        @PathVariable Long id,
+        @RequestParam(value = "limit", defaultValue = "4") int limit
+    ) {
+        return ApiResponse.ok(eventService.getRelatedEvents(id, limit));
     }
 
     @GetMapping(value = "/api/events/{id}/calendar.ics", produces = "text/calendar;charset=UTF-8")

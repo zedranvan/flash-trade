@@ -15,6 +15,15 @@ public interface EventMapper {
 
     List<Event> searchEvents(@Param("keyword") String keyword, @Param("city") String city);
 
+    List<Event> suggestEvents(@Param("keyword") String keyword, @Param("limit") int limit);
+
+    List<Event> findRelatedEvents(
+        @Param("eventId") Long eventId,
+        @Param("city") String city,
+        @Param("eventType") String eventType,
+        @Param("limit") int limit
+    );
+
     List<String> findDistinctCities();
 
     Event findEventById(@Param("id") Long id);

@@ -26,6 +26,32 @@
         </where>
         ORDER BY event_time ASC, id ASC
     </select>
+    <select id="suggestEvents" resultType="com.demo.model.Event">
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
+        FROM events
+        WHERE status = 'LIVE' AND listed = TRUE
+          AND (
+            title ILIKE CONCAT('%', #{keyword}, '%')
+            OR performer ILIKE CONCAT('%', #{keyword}, '%')
+            OR venue_name ILIKE CONCAT('%', #{keyword}, '%')
+            OR city ILIKE CONCAT('%', #{keyword}, '%')
+            OR event_type ILIKE CONCAT('%', #{keyword}, '%')
+          )
+        ORDER BY event_time ASC, id ASC
+        LIMIT #{limit}
+    </select>
+    <select id="findRelatedEvents" resultType="com.demo.model.Event">
+        SELECT id, external_id, title, event_type, performer, venue_name, city, event_time, source_url, accent_color, image_url, description
+        FROM events
+        WHERE status = 'LIVE' AND listed = TRUE
+          AND id &lt;&gt; #{eventId}
+        ORDER BY
+          (CASE WHEN city = #{city} THEN 3 ELSE 0 END)
+          + (CASE WHEN event_type = #{eventType} THEN 2 ELSE 0 END) DESC,
+          event_time ASC,
+          id ASC
+        LIMIT #{limit}
+    </select>
     <select id="findDistinctCities" resultType="java.lang.String">
         SELECT DISTINCT city
         FROM events

@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from '../stores/auth'
 import { useCurrencyStore } from '../stores/currency'
 import { useI18n } from '../stores/i18n'
+import VenueMapCard from '../components/VenueMapCard.vue'
 import type { EventWithTiers, Order, PromoCode, TicketTier } from '../types'
 
 const route = useRoute()
@@ -112,14 +113,14 @@ async function loadDetail() {
   loading.value = true
   try {
     const id = Number(route.params.id)
-    const [ev, promoList, allEvents] = await Promise.all([
+    const [ev, promoList, relatedList] = await Promise.all([
       eventApi.detail(id),
       promoApi.list().catch(() => [] as PromoCode[]),
-      eventApi.list().catch(() => [] as EventWithTiers[]),
+      eventApi.related(id, 4).catch(() => [] as EventWithTiers[]),
     ])
     detail.value = ev
     promos.value = promoList.filter((p) => p.active)
-    relatedEvents.value = allEvents.filter((x) => x.event.id !== id).slice(0, 4)
+    relatedEvents.value = relatedList
     if (ev.tiers.length) {
       const available = ev.tiers.find((t) => t.stock > 0) || ev.tiers[0]
       selectedTierId.value = available.id
@@ -346,7 +347,7 @@ onMounted(loadDetail)
               </div>
             </section>
 
-            <!-- Location -->
+            <!-- Location + Interactive OpenStreetMap -->
             <section class="mt-9 border-t border-line pt-9">
               <h2 class="m-0 text-[20px] font-extrabold tracking-[-0.015em] text-ink">{{ t('location') }}</h2>
               <div class="mt-3.5 flex items-start gap-3">
@@ -356,6 +357,7 @@ onMounted(loadDetail)
                   <p class="mt-0.5 mb-0 text-[14px] text-[#6f7287]">{{ detail.event.city }}</p>
                 </div>
               </div>
+              <VenueMapCard :venue-name="detail.event.venueName" :city="detail.event.city" />
             </section>
 
             <!-- Good to know (Highlights + Refund Policy) -->
@@ -562,6 +564,9 @@ onMounted(loadDetail)
               </h3>
               <p class="m-0 text-[12px] font-semibold text-[#39364f]">
                 {{ formatEventDate(item.event.eventTime) }}
+              </p>
+              <p class="m-0 truncate text-[12px] text-[#6f7287]">
+                {{ item.event.venueName }} · {{ item.event.city }}
               </p>
               <p class="m-0 text-[13px] font-bold text-ink">
                 {{ t('fromPrice') }} {{ currencyStore.formatUsdCents(minPrice(item)) }}

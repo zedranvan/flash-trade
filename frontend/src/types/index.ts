@@ -68,6 +68,21 @@ export interface EventWithTiers {
   tiers: TicketTier[]
 }
 
+export interface EventSuggestionItem {
+  id: number
+  title: string
+  city: string | null
+  venueName: string | null
+  eventType: string | null
+  imageUrl: string | null
+}
+
+export interface SearchSuggestionResponse {
+  hotKeywords: string[]
+  matchedCities: string[]
+  matchedEvents: EventSuggestionItem[]
+}
+
 export interface Order {
   id: number
   userId: number

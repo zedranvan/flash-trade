@@ -60,6 +60,45 @@ public class EventService {
         return eventMapper.findDistinctCities();
     }
 
+    public SearchSuggestionResponse suggest(String rawQuery) {
+        String q = rawQuery == null ? "" : rawQuery.trim();
+        List<String> hotKeywords = List.of("Jazz", "Indie", "Festival", "Comedy", "Tech", "Vinyl", "Theater");
+        List<String> allCities = eventMapper.findDistinctCities();
+        if (q.isEmpty()) {
+            return new SearchSuggestionResponse(
+                hotKeywords,
+                allCities.stream().limit(6).toList(),
+                List.of()
+            );
+        }
+        String lower = q.toLowerCase();
+        List<String> matchedCities = allCities.stream()
+            .filter(c -> c != null && c.toLowerCase().contains(lower))
+            .limit(4)
+            .toList();
+        List<EventSuggestionItem> matchedEvents = eventMapper.suggestEvents(q, 6).stream()
+            .map(e -> new EventSuggestionItem(
+                e.id(), e.title(), e.city(), e.venueName(), e.eventType(), e.imageUrl()
+            ))
+            .toList();
+        return new SearchSuggestionResponse(hotKeywords, matchedCities, matchedEvents);
+    }
+
+    public List<EventWithTiers> getRelatedEvents(Long eventId, int limit) {
+        Event current = eventMapper.findEventById(eventId);
+        if (current == null) {
+            throw new BizException(404, "演出場次不存在");
+        }
+        int safeLimit = Math.max(1, Math.min(limit, 8));
+        List<Event> related = eventMapper.findRelatedEvents(
+            eventId,
+            current.city() == null ? "" : current.city(),
+            current.eventType() == null ? "" : current.eventType(),
+            safeLimit
+        );
+        return attachTiers(related);
+    }
+
     public EventWithTiers getEventDetail(Long eventId) {
         var cached = cacheService.getEventDetail(eventId);
         if (cached.hit()) {
