@@ -4,10 +4,12 @@ import com.demo.service.OutboxService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnExpression("'${app.role:all}'.toLowerCase() != 'api'")
 public class OutboxRelayTask {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelayTask.class);
 

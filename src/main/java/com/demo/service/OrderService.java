@@ -5,6 +5,7 @@ import com.demo.mapper.EventMapper;
 import com.demo.mapper.LedgerMapper;
 import com.demo.mapper.OrderItemMapper;
 import com.demo.mapper.OrderMapper;
+import com.demo.mapper.SeatMapper;
 import com.demo.model.FxRate;
 import com.demo.model.Order;
 import com.demo.model.OrderItem;
@@ -39,6 +40,7 @@ public class OrderService {
     private final int expireSeconds;
     private OrderItemMapper orderItemMapper;
     private OutboxService outboxService;
+    private SeatMapper seatMapper;
 
     @Autowired(required = false)
     public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
@@ -48,6 +50,11 @@ public class OrderService {
     @Autowired(required = false)
     public void setOutboxService(OutboxService outboxService) {
         this.outboxService = outboxService;
+    }
+
+    @Autowired(required = false)
+    public void setSeatMapper(SeatMapper seatMapper) {
+        this.seatMapper = seatMapper;
     }
     private LedgerMapper ledgerMapper;
 
@@ -256,6 +263,9 @@ public class OrderService {
             throw new BizException(409, "訂單已過期、已取消或已完成支付，無法重複支付");
         }
         checkInService.issueTicketsForOrder(order);
+        if (seatMapper != null) {
+            seatMapper.markSeatsSoldForOrder(orderId);
+        }
         if (ledgerMapper != null) {
             String cur = (order.currency() == null || order.currency().isBlank()) ? "USD" : order.currency();
             java.math.BigDecimal rate = order.fxRate() == null ? java.math.BigDecimal.ONE : order.fxRate();
@@ -308,6 +318,9 @@ public class OrderService {
     }
 
     private void restoreInventoryAndLimit(Order order) {
+        if (seatMapper != null) {
+            seatMapper.releaseSeatsForOrder(order.id());
+        }
         List<OrderItem> items = orderItemMapper == null ? List.of() : orderItemMapper.findByOrderId(order.id());
         List<Long> tierIdsToNotify;
         if (items != null && !items.isEmpty()) {

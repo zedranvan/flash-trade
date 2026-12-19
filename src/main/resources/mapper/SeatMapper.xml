@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.SeatMapper">
+
+  <sql id="seatCols">
+    id, event_id, tier_id, section_name, row_label, seat_number, seat_label, status, locked_order_id, locked_by_user_id
+  </sql>
+
+  <select id="findByEventId" resultType="com.demo.model.EventSeat">
+    SELECT <include refid="seatCols"/>
+    FROM event_seats
+    WHERE event_id = #{eventId}
+    ORDER BY row_label ASC, seat_number ASC, id ASC
+  </select>
+
+  <select id="findByIdsForUpdate" resultType="com.demo.model.EventSeat">
+    SELECT <include refid="seatCols"/>
+    FROM event_seats
+    WHERE id IN
+    <foreach collection="seatIds" item="sid" open="(" separator="," close=")">
+      #{sid}
+    </foreach>
+    ORDER BY id ASC
+    FOR UPDATE
+  </select>
+
+  <update id="lockSeatsForOrder">
+    UPDATE event_seats
+    SET status = 'LOCKED',
+        locked_order_id = #{orderId},
+        locked_by_user_id = #{userId},
+        updated_at = NOW()
+    WHERE status = 'AVAILABLE'
+      AND id IN
+      <foreach collection="seatIds" item="sid" open="(" separator="," close=")">
+        #{sid}
+      </foreach>
+  </update>
+
+  <update id="markSeatsSoldForOrder">
+    UPDATE event_seats
+    SET status = 'SOLD',
+        updated_at = NOW()
+    WHERE locked_order_id = #{orderId}
+      AND status = 'LOCKED'
+  </update>
+
+  <update id="releaseSeatsForOrder">
+    UPDATE event_seats
+    SET status = 'AVAILABLE',
+        locked_order_id = NULL,
+        locked_by_user_id = NULL,
+        updated_at = NOW()
+    WHERE locked_order_id = #{orderId}
+      AND status IN ('LOCKED', 'SOLD')
+  </update>
+
+</mapper>

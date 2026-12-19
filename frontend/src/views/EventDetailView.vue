@@ -17,7 +17,8 @@ import { useAuthStore } from '../stores/auth'
 import { useCurrencyStore } from '../stores/currency'
 import { useI18n } from '../stores/i18n'
 import VenueMapCard from '../components/VenueMapCard.vue'
-import type { EventWithTiers, Order, PromoCode, TicketTier } from '../types'
+import SeatMapPicker from '../components/SeatMapPicker.vue'
+import type { EventSeat, EventWithTiers, Order, PromoCode, TicketTier } from '../types'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,6 +28,7 @@ const { t, locale } = useI18n()
 
 const detail = ref<EventWithTiers | null>(null)
 const relatedEvents = ref<EventWithTiers[]>([])
+const seats = ref<EventSeat[]>([])
 const promos = ref<PromoCode[]>([])
 const loading = ref(true)
 const selectedTierId = ref<number | null>(null)
@@ -113,14 +115,16 @@ async function loadDetail() {
   loading.value = true
   try {
     const id = Number(route.params.id)
-    const [ev, promoList, relatedList] = await Promise.all([
+    const [ev, promoList, relatedList, seatList] = await Promise.all([
       eventApi.detail(id),
       promoApi.list().catch(() => [] as PromoCode[]),
       eventApi.related(id, 4).catch(() => [] as EventWithTiers[]),
+      eventApi.seats(id).catch(() => [] as EventSeat[]),
     ])
     detail.value = ev
     promos.value = promoList.filter((p) => p.active)
     relatedEvents.value = relatedList
+    seats.value = seatList
     if (ev.tiers.length) {
       const available = ev.tiers.find((t) => t.stock > 0) || ev.tiers[0]
       selectedTierId.value = available.id
@@ -347,6 +351,16 @@ onMounted(loadDetail)
                 <span>{{ formatEventDate(detail.event.eventTime) }}</span>
               </div>
             </section>
+
+            <!-- Interactive Venue Seat Map (for seated concerts/theaters/conferences) -->
+            <SeatMapPicker
+              v-if="seats.length"
+              :event-id="detail.event.id"
+              :seats="seats"
+              :tiers="detail.tiers"
+              :promo-code="promoCodeInput"
+              @refresh="loadDetail"
+            />
 
             <!-- Location + Interactive OpenStreetMap -->
             <section class="mt-9 border-t border-line pt-9">

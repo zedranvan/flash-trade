@@ -74,7 +74,8 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || path.startsWith("/api/organizations")
                 || path.startsWith("/api/checkout")
                 || path.equals("/api/payments/create")
-                || path.equals("/api/payments/stripe/confirm");
+                || path.equals("/api/payments/stripe/confirm")
+                || path.endsWith("/seats/checkout");
 
         if (isAdminRoute || isProtectedUserRoute) {
             AuthService.AuthUser user = (AuthService.AuthUser) request.getAttribute(ATTR_AUTH_USER);

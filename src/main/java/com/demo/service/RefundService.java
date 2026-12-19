@@ -5,6 +5,7 @@ import com.demo.mapper.EventMapper;
 import com.demo.mapper.LedgerMapper;
 import com.demo.mapper.OrderItemMapper;
 import com.demo.mapper.OrderMapper;
+import com.demo.mapper.SeatMapper;
 import com.demo.mapper.TicketMapper;
 import com.demo.model.LedgerEntry;
 import com.demo.model.Order;
@@ -44,10 +45,16 @@ public class RefundService {
     private final TicketCacheService cacheService;
     private final OutboxService outboxService;
     private OrderItemMapper orderItemMapper;
+    private SeatMapper seatMapper;
 
     @Autowired(required = false)
     public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
         this.orderItemMapper = orderItemMapper;
+    }
+
+    @Autowired(required = false)
+    public void setSeatMapper(SeatMapper seatMapper) {
+        this.seatMapper = seatMapper;
     }
 
     public RefundService(
@@ -124,6 +131,9 @@ public class RefundService {
             orderMapper.releaseUserLimit(order.userId(), order.tierId(), order.quantity());
         }
         promoCodeService.releaseForOrder(order);
+        if (seatMapper != null) {
+            seatMapper.releaseSeatsForOrder(orderId);
+        }
 
         // 4. 寫入不可變負向資金流水帳本（REFUND_OUT）
         String refundRef = "REF-" + orderId + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();

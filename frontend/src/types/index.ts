@@ -90,6 +90,19 @@ export interface LocaleDetectResponse {
   source: string
 }
 
+export interface EventSeat {
+  id: number
+  eventId: number
+  tierId: number
+  sectionName: string
+  rowLabel: string
+  seatNumber: number
+  seatLabel: string
+  status: 'AVAILABLE' | 'LOCKED' | 'SOLD' | string
+  lockedOrderId: number | null
+  lockedByUserId: number | null
+}
+
 export interface Order {
   id: number
   userId: number

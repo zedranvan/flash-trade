@@ -40,6 +40,8 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-none}] [%thread] %logger{36} - %msg%n"
 
 app:
+  role: ${APP_ROLE:all}
+  instance-id: ${APP_INSTANCE_ID:flashtrade-node-1}
   order:
     expire-seconds: ${ORDER_EXPIRE_SECONDS:900}
     expire-grace-seconds: ${ORDER_EXPIRE_GRACE_SECONDS:30}

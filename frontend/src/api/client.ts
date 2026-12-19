@@ -133,6 +133,22 @@ export const eventApi = {
   detail: (id: number) => request<EventWithTiers>(`/api/events/${id}`),
   related: (id: number, limit = 4) =>
     request<EventWithTiers[]>(`/api/events/${id}/related?limit=${limit}`),
+  seats: (id: number) => request<import('../types').EventSeat[]>(`/api/events/${id}/seats`),
+  checkoutSeats: (
+    eventId: number,
+    payload: {
+      seatIds: number[]
+      promoCode?: string
+      currency?: string
+      idempotencyKey: string
+      buyerName?: string
+      buyerEmail?: string
+    }
+  ) =>
+    request<OrderCheckoutDetail>(`/api/events/${eventId}/seats/checkout`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 }
 
 export const orderApi = {

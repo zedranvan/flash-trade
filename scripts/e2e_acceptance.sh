@@ -36,13 +36,13 @@ print("" if cur is None else cur)
 }
 
 echo "================================================================"
-echo " flash-trade v2.0 全链路集成验收 (V1~V13, 22 项检查)"
+echo " flash-trade v3.0 全链路集成验收 (V1~V16, 26 项检查)"
 echo " Target: ${BASE_URL}"
 echo "================================================================"
 
 # [1] Health + DB UP + X-Request-Id
 echo ""
-echo ">>> [1/22] 健康检查、数据库连接与 X-Request-Id"
+echo ">>> [1/26] 健康检查、数据库连接、节点角色与 X-Request-Id"
 HDR_FILE=$(mktemp)
 BODY=$(curl -sS -D "$HDR_FILE" "${BASE_URL}/api/health")
 DB_STATUS=$(echo "$BODY" | json_get "data.database")
@@ -416,9 +416,95 @@ else
   fail "OAuth 渠道或 state 防护异常: google=${HAS_GOOGLE}, github=${HAS_GITHUB}, loc=${OAUTH_BAD_LOC}"
 fi
 
+# [23] V14 Geo-IP locale detect + Dynamic Chinese translation overlay + Chinese keyword search
+echo ">>> [23/26] V14 IP 节点语系侦测 + 动态内容中文译文覆盖 + 中文搜活动"
+LOC_CN_CURR=$(curl -sS -H "CF-IPCountry: CN" "${BASE_URL}/api/locale/detect" | json_get "data.suggestedCurrency")
+ZH_EVENTS_JSON=$(curl -sS -H "Accept-Language: zh" "${BASE_URL}/api/events")
+ZH_SEARCH_CNT=$(curl -sS -H "Accept-Language: zh" "${BASE_URL}/api/events?keyword=%E7%88%B5%E5%A3%AB" | python3 -c 'import sys,json; print(len(json.load(sys.stdin).get("data") or []))')
+HAS_ZH_TITLE=$(echo "$ZH_EVENTS_JSON" | grep -c "午夜铜管" || true)
+if [[ "$LOC_CN_CURR" == "CNY" && "$HAS_ZH_TITLE" -ge 1 && "$ZH_SEARCH_CNT" -ge 1 ]]; then
+  pass "Geo-IP (CN->CNY)、V14 中文译文覆盖与中文搜「爵士」(命中 ${ZH_SEARCH_CNT} 场) 全部通过"
+else
+  fail "V14 多语言链路异常: cnCurr=${LOC_CN_CURR}, hasZhTitle=${HAS_ZH_TITLE}, zhSearch=${ZH_SEARCH_CNT}"
+fi
+
+# [24] Search suggest autocomplete + weighted related events
+echo ">>> [24/26] 搜索栏热词联想 (/api/events/suggest) + 详情页加权相关推荐 (/related)"
+SUG_HOT_CNT=$(curl -sS -H "Accept-Language: zh" "${BASE_URL}/api/events/suggest?q=jazz" | python3 -c 'import sys,json; d=json.load(sys.stdin).get("data") or {}; print(len(d.get("hotKeywords") or []))')
+REL_CNT=$(curl -sS "${BASE_URL}/api/events/${FIRST_EV_ID}/related?limit=4" | python3 -c 'import sys,json; print(len(json.load(sys.stdin).get("data") or []))')
+if [[ "$SUG_HOT_CNT" -ge 5 && "$REL_CNT" -ge 1 ]]; then
+  pass "搜索热词联想 (${SUG_HOT_CNT} 个热词) 与加权相关推荐 (${REL_CNT} 场) 正常"
+else
+  fail "搜索联想或相关推荐异常: hot=${SUG_HOT_CNT}, rel=${REL_CNT}"
+fi
+
+# [25] V15 Atomic ticket transfer + old code invalidation + post-transfer refund 409 block
+echo ">>> [25/26] V15 电子票安全转赠（原票作废 TRANSFERRED + 好友获新码 + 转赠后禁退票 409）"
+ORD_TR_ID=$(curl -sS -X POST "${BASE_URL}/api/orders" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"tierId\":${TEST_TIER_ID},\"quantity\":1,\"idempotencyKey\":\"e2e-tr-${TS}\",\"currency\":\"USD\"}" | json_get "data.id")
+curl -sS -X POST -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"paymentNo\":\"pay-tr-${TS}\"}" "${BASE_URL}/api/orders/${ORD_TR_ID}/pay" > /dev/null
+SRC_TKT_ID=$(curl -sS -H "Authorization: Bearer ${TOKEN_A}" "${BASE_URL}/api/orders/${ORD_TR_ID}/tickets" | json_get "data.0.id")
+TR_RES=$(curl -sS -X POST "${BASE_URL}/api/tickets/${SRC_TKT_ID}/transfer" \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d "{\"recipient\":\"${USER_B}\",\"note\":\"E2E Gift\"}")
+NEW_TKT_CODE=$(echo "$TR_RES" | json_get "data.newTicketCode")
+REF_AFTER_TR_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+  -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+  -d '{"reason":"TRY_AFTER_TRANSFER"}' "${BASE_URL}/api/orders/${ORD_TR_ID}/refund")
+if [[ -n "$NEW_TKT_CODE" && "$REF_AFTER_TR_HTTP" == "409" ]]; then
+  pass "V15 转赠成功，好友获新票码 ${NEW_TKT_CODE}，原买家转赠后再申请退款被 409 拦截"
+else
+  fail "V15 转赠或退票互斥异常: newCode=${NEW_TKT_CODE}, refAfterTr=${REF_AFTER_TR_HTTP}"
+fi
+
+# [26] V16 Visual venue seat map hold + concurrent conflict 409 + cancel auto-release
+echo ">>> [26/26] V16 场馆可视化选座（锁座 -> 二次抢同座 409 -> 取消订单自动释放回 AVAILABLE）"
+SEAT_TARGET=$(curl -sS "${BASE_URL}/api/events" | python3 -c '
+import sys, json, urllib.request
+base = sys.argv[1]
+for e in (json.load(sys.stdin).get("data") or []):
+    ev_id = e["event"]["id"]
+    if e["event"].get("eventType") in ("concert", "theater", "conference"):
+        with urllib.request.urlopen(f"{base}/api/events/{ev_id}/seats", timeout=15) as r:
+            seats = json.loads(r.read().decode()).get("data") or []
+        avail = [s for s in seats if s.get("status") == "AVAILABLE"]
+        if avail:
+            print(f"{ev_id}|{avail[0][\"id\"]}|{avail[0][\"seatLabel\"]}")
+            sys.exit(0)
+print("||")
+' "${BASE_URL}")
+IFS='|' read -r SEAT_EV_ID SEAT_ID SEAT_LABEL <<< "$SEAT_TARGET"
+if [[ -n "$SEAT_EV_ID" && -n "$SEAT_ID" ]]; then
+  SEAT_ORD_ID=$(curl -sS -X POST "${BASE_URL}/api/events/${SEAT_EV_ID}/seats/checkout" \
+    -H "Authorization: Bearer ${TOKEN_A}" -H "Content-Type: application/json" \
+    -d "{\"seatIds\":[${SEAT_ID}],\"currency\":\"USD\",\"idempotencyKey\":\"e2e-seat-${TS}\"}" | json_get "data.order.id")
+  SEAT_CONFLICT_HTTP=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/events/${SEAT_EV_ID}/seats/checkout" \
+    -H "Authorization: Bearer ${TOKEN_B}" -H "Content-Type: application/json" \
+    -d "{\"seatIds\":[${SEAT_ID}],\"currency\":\"USD\",\"idempotencyKey\":\"e2e-seat-b-${TS}\"}")
+  curl -sS -X POST -H "Authorization: Bearer ${TOKEN_A}" "${BASE_URL}/api/orders/${SEAT_ORD_ID}/cancel" > /dev/null
+  SEAT_AFTER_STATUS=$(curl -sS "${BASE_URL}/api/events/${SEAT_EV_ID}/seats" | python3 -c '
+import sys, json
+sid = int(sys.argv[1])
+for s in (json.load(sys.stdin).get("data") or []):
+    if int(s["id"]) == sid:
+        print(s["status"])
+        sys.exit(0)
+print("")
+' "$SEAT_ID")
+  if [[ -n "$SEAT_ORD_ID" && "$SEAT_CONFLICT_HTTP" == "409" && "$SEAT_AFTER_STATUS" == "AVAILABLE" ]]; then
+    pass "V16 选座闭环通过: 活动 #${SEAT_EV_ID} 座位 ${SEAT_LABEL} 锁单 #${SEAT_ORD_ID}，他人抢同座被 409 拦截，取消后自动释放为 AVAILABLE"
+  else
+    fail "V16 选座锁座异常: ord=${SEAT_ORD_ID}, conflict=${SEAT_CONFLICT_HTTP}, after=${SEAT_AFTER_STATUS}"
+  fi
+else
+  fail "V16 未找到带可视化座位图的演出"
+fi
+
 echo ""
 echo "================================================================"
-echo " 验收汇总: PASS=${PASS_COUNT} / FAIL=${FAIL_COUNT} (Total=22)"
+echo " 验收汇总: PASS=${PASS_COUNT} / FAIL=${FAIL_COUNT} (Total=26)"
 echo "================================================================"
 if [[ "$FAIL_COUNT" -gt 0 ]]; then
   exit 1
