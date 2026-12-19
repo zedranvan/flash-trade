@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.demo.mapper.EventTranslationMapper">
+
+  <select id="findByLocale" resultType="com.demo.model.EventTranslation">
+    SELECT id, event_id, locale, title, performer, venue_name, description
+    FROM event_translations
+    WHERE locale = #{locale}
+  </select>
+
+  <select id="findByEventIdAndLocale" resultType="com.demo.model.EventTranslation">
+    SELECT id, event_id, locale, title, performer, venue_name, description
+    FROM event_translations
+    WHERE event_id = #{eventId} AND locale = #{locale}
+    LIMIT 1
+  </select>
+
+  <insert id="upsert">
+    INSERT INTO event_translations (event_id, locale, title, performer, venue_name, description, updated_at)
+    VALUES (#{eventId}, #{locale}, #{title}, #{performer}, #{venueName}, #{description}, NOW())
+    ON CONFLICT (event_id, locale)
+    DO UPDATE SET
+      title = EXCLUDED.title,
+      performer = EXCLUDED.performer,
+      venue_name = EXCLUDED.venue_name,
+      description = EXCLUDED.description,
+      updated_at = NOW()
+  </insert>
+
+</mapper>

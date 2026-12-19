@@ -5,10 +5,12 @@ import com.demo.common.AuditAction;
 import com.demo.model.DashboardStats;
 import com.demo.model.Event;
 import com.demo.model.EventSyncRequest;
+import com.demo.model.EventTranslation;
 import com.demo.model.EventWithTiers;
 import com.demo.model.SearchSuggestionResponse;
 import com.demo.model.TicketTier;
 import com.demo.model.UpdateTierRequest;
+import com.demo.model.UpsertEventTranslationRequest;
 import com.demo.service.EventService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -32,9 +34,12 @@ public class EventController {
     @GetMapping("/api/events")
     public ApiResponse<List<EventWithTiers>> listEvents(
         @RequestParam(required = false) String keyword,
-        @RequestParam(required = false) String city
+        @RequestParam(required = false) String city,
+        @RequestParam(required = false) String lang,
+        @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
     ) {
-        return ApiResponse.ok(eventService.listEvents(keyword, city));
+        String locale = EventService.normalizeLocale(lang, acceptLanguage);
+        return ApiResponse.ok(eventService.listEvents(keyword, city, locale));
     }
 
     @GetMapping("/api/events/cities")
@@ -43,21 +48,44 @@ public class EventController {
     }
 
     @GetMapping("/api/events/suggest")
-    public ApiResponse<SearchSuggestionResponse> suggest(@RequestParam(value = "q", required = false) String q) {
-        return ApiResponse.ok(eventService.suggest(q));
+    public ApiResponse<SearchSuggestionResponse> suggest(
+        @RequestParam(value = "q", required = false) String q,
+        @RequestParam(required = false) String lang,
+        @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        String locale = EventService.normalizeLocale(lang, acceptLanguage);
+        return ApiResponse.ok(eventService.suggest(q, locale));
     }
 
     @GetMapping("/api/events/{id}")
-    public ApiResponse<EventWithTiers> getEvent(@PathVariable Long id) {
-        return ApiResponse.ok(eventService.getEventDetail(id));
+    public ApiResponse<EventWithTiers> getEvent(
+        @PathVariable Long id,
+        @RequestParam(required = false) String lang,
+        @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        String locale = EventService.normalizeLocale(lang, acceptLanguage);
+        return ApiResponse.ok(eventService.getEventDetail(id, locale));
     }
 
     @GetMapping("/api/events/{id}/related")
     public ApiResponse<List<EventWithTiers>> getRelatedEvents(
         @PathVariable Long id,
-        @RequestParam(value = "limit", defaultValue = "4") int limit
+        @RequestParam(value = "limit", defaultValue = "4") int limit,
+        @RequestParam(required = false) String lang,
+        @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
     ) {
-        return ApiResponse.ok(eventService.getRelatedEvents(id, limit));
+        String locale = EventService.normalizeLocale(lang, acceptLanguage);
+        return ApiResponse.ok(eventService.getRelatedEvents(id, limit, locale));
+    }
+
+    @AuditAction(action = "UPSERT_EVENT_TRANSLATION", targetType = "EVENT")
+    @PutMapping("/api/admin/events/{id}/translations/{locale}")
+    public ApiResponse<EventTranslation> upsertTranslation(
+        @PathVariable Long id,
+        @PathVariable String locale,
+        @RequestBody UpsertEventTranslationRequest req
+    ) {
+        return ApiResponse.ok(eventService.upsertTranslation(id, locale, req));
     }
 
     @GetMapping(value = "/api/events/{id}/calendar.ics", produces = "text/calendar;charset=UTF-8")

@@ -1,9 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { formatCurrencyMinor, fxApi } from '../api/client'
+import { formatCurrencyMinor, fxApi, localeApi } from '../api/client'
 import type { FxRate } from '../types'
 
 const STORAGE_KEY = 'flashtrade_currency'
+const LOCALE_STORAGE_KEY = 'flashtrade_locale'
+const ZH_CURRENCIES = new Set(['CNY', 'HKD'])
 
 const DEFAULT_RATES: FxRate[] = [
   { currency: 'USD', baseCurrency: 'USD', rateFromBase: 1, minorUnitScale: 100, source: 'SEED', rateDate: null, updatedAt: null },
@@ -18,7 +20,18 @@ const DEFAULT_RATES: FxRate[] = [
 export const useCurrencyStore = defineStore('currency', () => {
   const rates = ref<FxRate[]>(DEFAULT_RATES)
   const loaded = ref(false)
+  const geoBootstrapped = ref(false)
+  const detectedCountry = ref<string>('')
   const activeCurrency = ref<string>(localStorage.getItem(STORAGE_KEY) || 'USD')
+  const activeLocale = ref<'en' | 'zh'>(
+    localStorage.getItem(LOCALE_STORAGE_KEY) === 'zh'
+      ? 'zh'
+      : localStorage.getItem(LOCALE_STORAGE_KEY) === 'en'
+        ? 'en'
+        : ZH_CURRENCIES.has(localStorage.getItem(STORAGE_KEY) || 'USD')
+          ? 'zh'
+          : 'en'
+  )
 
   const activeRate = computed<FxRate>(() => {
     const found = rates.value.find((r) => r.currency === activeCurrency.value)
@@ -26,6 +39,27 @@ export const useCurrencyStore = defineStore('currency', () => {
   })
 
   const isForeign = computed(() => activeRate.value.currency !== 'USD')
+
+  async function bootstrapGeoLocale() {
+    if (geoBootstrapped.value) return
+    geoBootstrapped.value = true
+    const hasManualPref =
+      Boolean(localStorage.getItem(STORAGE_KEY)) || Boolean(localStorage.getItem(LOCALE_STORAGE_KEY))
+    if (hasManualPref) return
+    try {
+      const detected = await localeApi.detect()
+      detectedCountry.value = detected.countryCode || ''
+      if (detected.suggestedCurrency && rates.value.some((r) => r.currency === detected.suggestedCurrency)) {
+        activeCurrency.value = detected.suggestedCurrency
+        localStorage.setItem(STORAGE_KEY, detected.suggestedCurrency)
+      }
+      const nextLocale: 'en' | 'zh' = detected.locale === 'zh' ? 'zh' : 'en'
+      activeLocale.value = nextLocale
+      localStorage.setItem(LOCALE_STORAGE_KEY, nextLocale)
+    } catch {
+      // Keep default USD/en if edge detect endpoint is unreachable
+    }
+  }
 
   async function loadRates(force = false) {
     if (loaded.value && !force) return
@@ -49,6 +83,14 @@ export const useCurrencyStore = defineStore('currency', () => {
     if (!rates.value.some((r) => r.currency === normalized)) return
     activeCurrency.value = normalized
     localStorage.setItem(STORAGE_KEY, normalized)
+    const mappedLocale: 'en' | 'zh' = ZH_CURRENCIES.has(normalized) ? 'zh' : 'en'
+    activeLocale.value = mappedLocale
+    localStorage.setItem(LOCALE_STORAGE_KEY, mappedLocale)
+  }
+
+  function setLocale(lang: 'en' | 'zh') {
+    activeLocale.value = lang
+    localStorage.setItem(LOCALE_STORAGE_KEY, lang)
   }
 
   function convertUsdCentsToMinor(usdCents: number): number {
@@ -67,10 +109,14 @@ export const useCurrencyStore = defineStore('currency', () => {
   return {
     rates,
     activeCurrency,
+    activeLocale,
+    detectedCountry,
     activeRate,
     isForeign,
+    bootstrapGeoLocale,
     loadRates,
     setCurrency,
+    setLocale,
     convertUsdCentsToMinor,
     formatUsdCents,
   }

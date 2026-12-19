@@ -83,6 +83,13 @@ export interface SearchSuggestionResponse {
   matchedEvents: EventSuggestionItem[]
 }
 
+export interface LocaleDetectResponse {
+  countryCode: string
+  locale: 'en' | 'zh' | string
+  suggestedCurrency: string
+  source: string
+}
+
 export interface Order {
   id: number
   userId: number

@@ -34,6 +34,8 @@ public class FxRateService {
     private static final Logger log = LoggerFactory.getLogger(FxRateService.class);
     private static final String CACHE_KEY = "fx:rates:USD";
     private static final Duration CACHE_TTL = Duration.ofMinutes(30);
+    private static final long L1_TTL_MS = 300_000L;
+    private static final long REDIS_COOLDOWN_MS = 60_000L;
     private static final Set<String> ZERO_DECIMAL_CURRENCIES = Set.of("JPY", "KRW");
 
     private final FxRateMapper fxRateMapper;
@@ -42,6 +44,9 @@ public class FxRateService {
     private final String apiUrl;
     private final boolean autoSync;
     private final HttpClient httpClient;
+    private volatile List<FxRate> l1Rates;
+    private volatile long l1RatesExpiresAtMs;
+    private volatile long redisOpenUntilMs;
 
     public FxRateService(
         FxRateMapper fxRateMapper,
@@ -61,20 +66,36 @@ public class FxRateService {
     }
 
     public List<FxRate> listRates() {
-        try {
-            String cached = redisTemplate.opsForValue().get(CACHE_KEY);
-            if (cached != null && !cached.isBlank()) {
-                return objectMapper.readValue(cached, new TypeReference<>() {});
+        long now = System.currentTimeMillis();
+        List<FxRate> cachedLocal = l1Rates;
+        if (cachedLocal != null && now < l1RatesExpiresAtMs) {
+            return cachedLocal;
+        }
+        if (now >= redisOpenUntilMs) {
+            try {
+                String cached = redisTemplate.opsForValue().get(CACHE_KEY);
+                if (cached != null && !cached.isBlank()) {
+                    List<FxRate> parsed = objectMapper.readValue(cached, new TypeReference<>() {});
+                    l1Rates = parsed;
+                    l1RatesExpiresAtMs = now + L1_TTL_MS;
+                    return parsed;
+                }
+            } catch (Exception e) {
+                redisOpenUntilMs = now + REDIS_COOLDOWN_MS;
+                log.debug("[FX] Redis 讀取降級回查 DB: {}", e.getMessage());
             }
-        } catch (Exception e) {
-            log.debug("[FX] Redis 讀取降級回查 DB: {}", e.getMessage());
         }
 
         List<FxRate> rates = fxRateMapper.findAll();
-        try {
-            redisTemplate.opsForValue().set(CACHE_KEY, objectMapper.writeValueAsString(rates), CACHE_TTL);
-        } catch (Exception e) {
-            log.debug("[FX] Redis 寫入失敗忽略: {}", e.getMessage());
+        l1Rates = rates;
+        l1RatesExpiresAtMs = now + L1_TTL_MS;
+        if (now >= redisOpenUntilMs) {
+            try {
+                redisTemplate.opsForValue().set(CACHE_KEY, objectMapper.writeValueAsString(rates), CACHE_TTL);
+            } catch (Exception e) {
+                redisOpenUntilMs = now + REDIS_COOLDOWN_MS;
+                log.debug("[FX] Redis 寫入失敗忽略: {}", e.getMessage());
+            }
         }
         return rates;
     }
@@ -200,9 +221,15 @@ public class FxRateService {
     }
 
     private void evictCache() {
+        l1Rates = null;
+        l1RatesExpiresAtMs = 0L;
+        if (System.currentTimeMillis() < redisOpenUntilMs) {
+            return;
+        }
         try {
             redisTemplate.delete(CACHE_KEY);
         } catch (Exception e) {
+            redisOpenUntilMs = System.currentTimeMillis() + REDIS_COOLDOWN_MS;
             log.debug("[FX] 清除匯率快取失敗忽略: {}", e.getMessage());
         }
     }

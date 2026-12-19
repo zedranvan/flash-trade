@@ -226,13 +226,19 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
 
 export function useI18n() {
   const currencyStore = useCurrencyStore()
-  const locale = computed<Locale>(() =>
-    ZH_CURRENCIES.has(currencyStore.activeCurrency) ? 'zh' : 'en'
-  )
+  const locale = computed<Locale>(() => currencyStore.activeLocale)
+
+  function setLocale(lang: Locale) {
+    currencyStore.setLocale(lang)
+  }
+
+  function toggleLocale() {
+    currencyStore.setLocale(currencyStore.activeLocale === 'zh' ? 'en' : 'zh')
+  }
 
   function t(key: string): string {
     return MESSAGES[locale.value][key] ?? MESSAGES.en[key] ?? key
   }
 
-  return { locale, t }
+  return { locale, setLocale, toggleLocale, t }
 }

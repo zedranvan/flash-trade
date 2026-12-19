@@ -11,7 +11,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
-const { t, locale } = useI18n()
+const { t, locale, toggleLocale } = useI18n()
 
 const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
 const city = ref(typeof route.query.city === 'string' ? route.query.city : '')
@@ -119,6 +119,7 @@ watch(
 onMounted(() => {
   loadCities()
   currencyStore.loadRates()
+  currencyStore.bootstrapGeoLocale()
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('click', onDocClick)
@@ -290,6 +291,15 @@ onUnmounted(() => {
 
       <!-- Compact Responsive Right Nav (never wraps on 360px phones) -->
       <nav class="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <button
+          type="button"
+          :title="locale === 'zh' ? 'Switch to English' : '切换为中文'"
+          class="inline-flex h-8 cursor-pointer items-center rounded-full border border-[#d5d2c8] bg-white px-2.5 text-[12px] font-extrabold text-[#161719] transition hover:border-[#161719] sm:h-9 sm:px-3"
+          @click="toggleLocale"
+        >
+          {{ locale === 'zh' ? 'EN' : '中文' }}
+        </button>
+
         <el-dropdown trigger="click" placement="bottom-end" @command="currencyStore.setCurrency">
           <button
             type="button"

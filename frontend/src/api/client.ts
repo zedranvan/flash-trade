@@ -36,6 +36,17 @@ import type {
 } from '../types'
 
 const TOKEN_KEY = 'flashtrade_token'
+const LOCALE_KEY = 'flashtrade_locale'
+const CURRENCY_KEY = 'flashtrade_currency'
+
+export function getActiveLocale(): 'en' | 'zh' {
+  const saved = localStorage.getItem(LOCALE_KEY)
+  if (saved === 'zh' || saved === 'en') {
+    return saved
+  }
+  const cur = (localStorage.getItem(CURRENCY_KEY) || 'USD').toUpperCase()
+  return cur === 'CNY' || cur === 'HKD' ? 'zh' : 'en'
+}
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
@@ -52,6 +63,7 @@ export function setToken(token: string | null) {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
   const headers: Record<string, string> = {
+    'Accept-Language': getActiveLocale(),
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
   }
@@ -283,6 +295,10 @@ export const fxApi = {
     request<FxSyncResult>('/api/admin/fx/sync', {
       method: 'POST',
     }),
+}
+
+export const localeApi = {
+  detect: () => request<import('../types').LocaleDetectResponse>('/api/locale/detect'),
 }
 
 export const outboxApi = {

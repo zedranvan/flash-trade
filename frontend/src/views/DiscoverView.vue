@@ -224,6 +224,9 @@ function goOrganizer() {
 }
 
 watch(() => route.query, fetchAll)
+watch(locale, () => {
+  fetchAll()
+})
 onMounted(fetchAll)
 </script>
 

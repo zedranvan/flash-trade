@@ -45,6 +45,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     private final ConcurrentHashMap<String, LocalWindow> localWindows = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, EndpointCounter> metrics = new ConcurrentHashMap<>();
     private final AtomicLong redisFallbackCount = new AtomicLong(0);
+    private final AtomicLong redisCircuitOpenUntilMs = new AtomicLong(0);
+    private static final long REDIS_COOLDOWN_MS = 60_000L;
 
     public RateLimitInterceptor(StringRedisTemplate redis) {
         this.redis = redis;
@@ -83,6 +85,11 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     private long incrementWithFallback(String key, int windowSeconds) {
+        long now = System.currentTimeMillis();
+        if (now < redisCircuitOpenUntilMs.get()) {
+            redisFallbackCount.incrementAndGet();
+            return incrementLocal(key, windowSeconds);
+        }
         try {
             Long count = redis.execute(
                 FIXED_WINDOW_SCRIPT,
@@ -94,7 +101,11 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             }
         } catch (Exception e) {
             redisFallbackCount.incrementAndGet();
-            log.warn("[限流降級] Redis 不可用，改用本地記憶體視窗計數 key={}: {}", key, e.getMessage());
+            long prev = redisCircuitOpenUntilMs.getAndSet(now + REDIS_COOLDOWN_MS);
+            if (now >= prev) {
+                log.warn("[限流降級] Redis 不可用，熔斷 {}s 改用本地記憶體視窗計數 key={}: {}",
+                    REDIS_COOLDOWN_MS / 1000, key, e.getMessage());
+            }
         }
         return incrementLocal(key, windowSeconds);
     }

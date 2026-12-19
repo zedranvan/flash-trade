@@ -23,7 +23,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const currencyStore = useCurrencyStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const detail = ref<EventWithTiers | null>(null)
 const relatedEvents = ref<EventWithTiers[]>([])
@@ -227,6 +227,7 @@ function minPrice(item: EventWithTiers): number {
 }
 
 watch(() => route.params.id, loadDetail)
+watch(locale, loadDetail)
 onMounted(loadDetail)
 </script>
 

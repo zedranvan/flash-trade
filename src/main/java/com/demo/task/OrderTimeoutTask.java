@@ -28,7 +28,7 @@ public class OrderTimeoutTask {
         this.expireGraceSeconds = Math.max(0, expireGraceSeconds);
     }
 
-    @Scheduled(fixedDelay = 10000)
+    @Scheduled(fixedDelayString = "${app.order.timeout-poll-interval-ms:15000}")
     public void closeExpiredOrders() {
         List<Long> expiredIds = orderMapper.findExpiredOrderIdsWithGrace(expireGraceSeconds);
         for (Long id : expiredIds) {
