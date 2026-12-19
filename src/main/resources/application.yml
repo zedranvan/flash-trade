@@ -67,6 +67,10 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
   public-base-url: ${PUBLIC_BASE_URL:https://flash-trade-bwz3.onrender.com}
+  email:
+    api-url: ${RESEND_API_URL:https://api.resend.com/emails}
+    resend-api-key: ${RESEND_API_KEY:}
+    from: ${EMAIL_FROM:FlashTrade <onboarding@resend.dev>}
   payment:
     alipay:
       gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi-sandbox.dl.alipaydev.com/gateway.do}

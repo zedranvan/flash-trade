@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import QrcodeVue from 'qrcode.vue'
-import { Refresh, Ticket as TicketIcon, Timer } from '@element-plus/icons-vue'
+import { Printer, Refresh, Share, Ticket as TicketIcon, Timer } from '@element-plus/icons-vue'
 import BaseBadge from '../components/base/BaseBadge.vue'
 import BaseButton from '../components/base/BaseButton.vue'
 import BaseEmpty from '../components/base/BaseEmpty.vue'
@@ -23,7 +23,16 @@ import type { Order, Ticket, WaitingQueueEntry } from '../types'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const isZh = computed(() => locale.value === 'zh')
+
+const transferDialogOpen = ref(false)
+const transferring = ref(false)
+const transferTargetTicket = ref<Ticket | null>(null)
+const transferForm = reactive({ recipient: '', note: '' })
+
+const passDialogOpen = ref(false)
+const activePassTicket = ref<Ticket | null>(null)
 
 const initialTab = route.query.tab === 'orders' || route.query.tab === 'waitlist' ? route.query.tab : 'tickets'
 const activeTab = ref<'tickets' | 'orders' | 'waitlist'>(initialTab)
@@ -120,6 +129,54 @@ async function copyCode(code: string) {
   } catch {
     ElMessage.info(code)
   }
+}
+
+function openTransferDialog(ticket: Ticket) {
+  transferTargetTicket.value = ticket
+  transferForm.recipient = ''
+  transferForm.note = ''
+  transferDialogOpen.value = true
+}
+
+async function submitTransfer() {
+  if (!transferTargetTicket.value || !transferForm.recipient.trim()) {
+    ElMessage.warning(isZh.value ? '请输入好友的注册邮箱或用户名' : 'Please enter recipient email or username')
+    return
+  }
+  transferring.value = true
+  try {
+    const res = await ticketApi.transfer(transferTargetTicket.value.id, {
+      recipient: transferForm.recipient.trim(),
+      note: transferForm.note.trim() || undefined,
+    })
+    transferDialogOpen.value = false
+    ElMessage.success(
+      isZh.value
+        ? `已成功转赠给 ${res.recipientDisplayName}！旧票码已作废，对方已获新票码 ${res.newTicketCode}`
+        : `Transferred to ${res.recipientDisplayName}! Previous code invalidated; new pass ${res.newTicketCode} issued.`
+    )
+    await loadAll()
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Transfer failed')
+  } finally {
+    transferring.value = false
+  }
+}
+
+function openPrintablePass(ticket: Ticket) {
+  activePassTicket.value = ticket
+  passDialogOpen.value = true
+}
+
+function printCurrentPass() {
+  window.print()
+}
+
+function ticketStatusLabel(status: string): string {
+  if (status === 'UNUSED') return t('validEntry')
+  if (status === 'VOID') return t('voidRefunded')
+  if (status === 'TRANSFERRED') return isZh.value ? '已转赠失效' : 'TRANSFERRED'
+  return t('checkedIn')
 }
 
 function orderBadgeClass(status: string): string {
@@ -230,7 +287,7 @@ onUnmounted(() => {
                     <BaseBadge
                       :tone="ticket.status === 'UNUSED' ? 'highlight' : ticket.status === 'VOID' ? 'danger' : 'neutral'"
                     >
-                      {{ ticket.status === 'UNUSED' ? t('validEntry') : ticket.status === 'VOID' ? t('voidRefunded') : t('checkedIn') }}
+                      {{ ticketStatusLabel(ticket.status) }}
                     </BaseBadge>
                   </div>
 
@@ -245,9 +302,27 @@ onUnmounted(() => {
                   </p>
                 </div>
 
-                <div class="mt-5">
+                <div class="mt-5 flex flex-wrap gap-2">
                   <BaseButton variant="ghost" size="sm" @click="copyCode(ticket.ticketCode)">
                     {{ t('copyTicketCode') }}
+                  </BaseButton>
+                  <BaseButton
+                    v-if="ticket.status === 'UNUSED'"
+                    variant="secondary"
+                    size="sm"
+                    @click="openPrintablePass(ticket)"
+                  >
+                    <Printer class="h-3.5 w-3.5" />
+                    {{ isZh ? '打印 / PDF' : 'Print / PDF' }}
+                  </BaseButton>
+                  <BaseButton
+                    v-if="ticket.status === 'UNUSED'"
+                    variant="ghost"
+                    size="sm"
+                    @click="openTransferDialog(ticket)"
+                  >
+                    <Share class="h-3.5 w-3.5" />
+                    {{ isZh ? '转赠好友' : 'Transfer' }}
                   </BaseButton>
                 </div>
               </div>
@@ -390,5 +465,137 @@ onUnmounted(() => {
         </div>
       </template>
     </div>
+
+    <!-- Transfer E-Ticket Dialog -->
+    <el-dialog
+      v-model="transferDialogOpen"
+      :title="isZh ? '安全转赠电子票' : 'Transfer E-Ticket'"
+      width="440px"
+      align-center
+    >
+      <div v-if="transferTargetTicket" class="space-y-4">
+        <p class="m-0 rounded-[10px] bg-[#faf9f5] p-3 text-[13px] leading-relaxed text-[#585163]">
+          {{
+            isZh
+              ? `正在转赠票码 ${transferTargetTicket.ticketCode}。转赠成功后，你手上的旧票码会立即作废失效，系统将为好友签发一张全新的专属二维码票根。`
+              : `Transferring ${transferTargetTicket.ticketCode}. Your existing QR code will be immediately invalidated and a brand-new code issued to the recipient.`
+          }}
+        </p>
+
+        <div>
+          <label class="mb-1.5 block text-[12px] font-bold text-[#39364f]">
+            {{ isZh ? '好友的注册邮箱或用户名' : 'Recipient Email or Username' }}
+          </label>
+          <input
+            v-model="transferForm.recipient"
+            type="text"
+            :placeholder="isZh ? '例如 alice 或 friend@example.com' : 'e.g. alice or friend@example.com'"
+            class="h-11 w-full rounded-[10px] border border-[#dbdae3] bg-white px-3.5 text-[14px] text-[#161719] outline-none focus:border-[#161719]"
+          />
+        </div>
+
+        <div>
+          <label class="mb-1.5 block text-[12px] font-bold text-[#39364f]">
+            {{ isZh ? '给好友的留言（选填）' : 'Gift note (optional)' }}
+          </label>
+          <input
+            v-model="transferForm.note"
+            type="text"
+            maxlength="240"
+            :placeholder="isZh ? '现场见！' : 'See you at the show!'"
+            class="h-11 w-full rounded-[10px] border border-[#dbdae3] bg-white px-3.5 text-[14px] text-[#161719] outline-none focus:border-[#161719]"
+          />
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <BaseButton variant="ghost" @click="transferDialogOpen = false">
+            {{ isZh ? '取消' : 'Cancel' }}
+          </BaseButton>
+          <BaseButton :loading="transferring" @click="submitTransfer">
+            {{ isZh ? '确认转赠并作废原票' : 'Confirm transfer' }}
+          </BaseButton>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- Official Printable / Save-as-PDF E-Ticket Pass -->
+    <el-dialog
+      v-model="passDialogOpen"
+      :title="isZh ? '官方电子票凭证（支持导出 PDF / 打印）' : 'Official E-Ticket Pass (Print / Save PDF)'"
+      width="500px"
+      align-center
+    >
+      <div
+        v-if="activePassTicket"
+        id="printable-ticket-pass"
+        class="rounded-[16px] border-2 border-dashed border-[#161719]/20 bg-[#faf9f5] p-6 text-center"
+      >
+        <p class="m-0 text-[18px] font-black tracking-[-0.04em] text-[#ff5010]">flashtrade</p>
+        <p class="mt-1 mb-0 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#6f7287]">
+          OFFICIAL ADMISSION PASS · VALID FOR ONE ENTRY
+        </p>
+
+        <div class="my-5 inline-block rounded-[14px] bg-white p-4 shadow-xs">
+          <QrcodeVue :value="activePassTicket.ticketCode" :size="184" foreground="#161719" level="H" />
+        </div>
+
+        <p class="m-0 font-mono text-[24px] font-black tracking-wider text-[#161719]">
+          {{ activePassTicket.ticketCode }}
+        </p>
+
+        <div class="mt-4 grid grid-cols-2 gap-3 rounded-[12px] bg-white p-3.5 text-left text-[12px]">
+          <div>
+            <span class="block text-[#6f7287]">ORDER / TIER</span>
+            <strong class="text-[#161719]">#{{ activePassTicket.orderId }} · TIER #{{ activePassTicket.tierId }}</strong>
+          </div>
+          <div>
+            <span class="block text-[#6f7287]">HOLDER</span>
+            <strong class="text-[#161719]">{{ auth.user?.displayName || auth.user?.username }}</strong>
+          </div>
+          <div class="col-span-2">
+            <span class="block text-[#6f7287]">ISSUED AT</span>
+            <strong class="text-[#161719]">{{ formatEventDate(activePassTicket.createdAt) }}</strong>
+          </div>
+        </div>
+
+        <p class="mt-4 mb-0 text-[11px] text-[#6f7287]">
+          {{ isZh ? '请在入场闸机处出示此二维码。票码核销或转赠后即刻失效。' : 'Present this QR code at the venue gate. Valid for single check-in only.' }}
+        </p>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2 print:hidden">
+          <BaseButton variant="ghost" @click="passDialogOpen = false">
+            {{ isZh ? '关闭' : 'Close' }}
+          </BaseButton>
+          <BaseButton @click="printCurrentPass">
+            <Printer class="h-4 w-4" />
+            {{ isZh ? '打印 / 另存为 PDF' : 'Print / Save as PDF' }}
+          </BaseButton>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
+
+<style>
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-ticket-pass,
+  #printable-ticket-pass * {
+    visibility: visible;
+  }
+  #printable-ticket-pass {
+    position: fixed;
+    left: 50%;
+    top: 40px;
+    transform: translateX(-50%);
+    width: 420px;
+    box-shadow: none !important;
+  }
+}
+</style>

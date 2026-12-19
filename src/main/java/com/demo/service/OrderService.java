@@ -38,10 +38,16 @@ public class OrderService {
     private final FxRateService fxRateService;
     private final int expireSeconds;
     private OrderItemMapper orderItemMapper;
+    private OutboxService outboxService;
 
     @Autowired(required = false)
     public void setOrderItemMapper(OrderItemMapper orderItemMapper) {
         this.orderItemMapper = orderItemMapper;
+    }
+
+    @Autowired(required = false)
+    public void setOutboxService(OutboxService outboxService) {
+        this.outboxService = outboxService;
     }
     private LedgerMapper ledgerMapper;
 
@@ -258,6 +264,13 @@ public class OrderService {
                 order.id(), order.userId(), "PAYMENT_IN",
                 order.totalCents().longValue(), cur, rate, minor, paymentNo, "DIRECT_PAY"
             );
+        }
+        if (outboxService != null) {
+            outboxService.enqueue("ORDER", String.valueOf(order.id()), "ORDER_PAID", java.util.Map.of(
+                "orderId", order.id(),
+                "userId", order.userId(),
+                "paymentNo", paymentNo
+            ));
         }
         return orderMapper.findById(orderId);
     }

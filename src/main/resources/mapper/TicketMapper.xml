@@ -8,6 +8,30 @@
     VALUES (#{orderId}, #{userId}, #{tierId}, #{ticketCode}, 'UNUSED')
   </insert>
 
+  <select id="insertTicketReturningId" resultType="java.lang.Long">
+    INSERT INTO tickets (order_id, user_id, tier_id, ticket_code, status)
+    VALUES (#{orderId}, #{userId}, #{tierId}, #{ticketCode}, 'UNUSED')
+    RETURNING id
+  </select>
+
+  <select id="findByIdForUpdate" resultType="com.demo.model.Ticket">
+    SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
+    FROM tickets
+    WHERE id = #{id}
+    FOR UPDATE
+  </select>
+
+  <update id="markTransferred">
+    UPDATE tickets
+    SET status = 'TRANSFERRED'
+    WHERE id = #{id} AND status = 'UNUSED'
+  </update>
+
+  <insert id="insertTransferRecord">
+    INSERT INTO ticket_transfers (source_ticket_id, new_ticket_id, from_user_id, to_user_id, recipient_identifier, note)
+    VALUES (#{sourceTicketId}, #{newTicketId}, #{fromUserId}, #{toUserId}, #{recipientIdentifier}, #{note})
+  </insert>
+
   <select id="findByOrderId" resultType="com.demo.model.Ticket">
     SELECT id, order_id, user_id, tier_id, ticket_code, status, gate_id, created_at, verified_at
     FROM tickets

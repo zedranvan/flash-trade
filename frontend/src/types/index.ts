@@ -115,10 +115,21 @@ export interface Ticket {
   userId: number
   tierId: number
   ticketCode: string
-  status: 'UNUSED' | 'USED' | string
+  status: 'UNUSED' | 'USED' | 'VOID' | 'TRANSFERRED' | string
   gateId: string | null
   createdAt: string
   verifiedAt: string | null
+}
+
+export interface TicketTransferResult {
+  sourceTicketId: number
+  sourceTicketCode: string
+  newTicketId: number
+  newTicketCode: string
+  recipientUsername: string
+  recipientDisplayName: string
+  recipientEmail: string | null
+  status: string
 }
 
 export interface PromoCode {

@@ -174,6 +174,11 @@ export const ticketApi = {
       method: 'POST',
       body: JSON.stringify({ ticketCode: ticketCode.trim(), gateId }),
     }),
+  transfer: (ticketId: number, payload: { recipient: string; note?: string }) =>
+    request<import('../types').TicketTransferResult>(`/api/tickets/${ticketId}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 }
 
 export const promoApi = {

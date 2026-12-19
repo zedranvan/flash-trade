@@ -83,11 +83,15 @@ public class RefundService {
             throw new BizException(409, "僅已支付（PAID）訂單支援退款，當前狀態：" + order.status());
         }
 
-        // 1. 按主鍵升序鎖定該筆訂單下所有電子票，與閘機核銷形成嚴格互斥，杜絕「已退錢又進場」
+        // 1. 按主鍵升序鎖定該筆訂單下所有電子票，與閘機核銷/轉贈形成嚴格互斥，杜絕「已退錢又進場」或「已轉贈又退款」
         List<Ticket> tickets = ticketMapper.findByOrderIdForUpdate(orderId);
         boolean anyUsed = tickets.stream().anyMatch(t -> "USED".equals(t.status()));
         if (anyUsed) {
             throw new BizException(409, "該訂單已有電子票完成入場核銷，無法辦理退款");
+        }
+        boolean anyTransferred = tickets.stream().anyMatch(t -> "TRANSFERRED".equals(t.status()));
+        if (anyTransferred) {
+            throw new BizException(409, "該訂單包含已轉贈給他人的電子票，無法辦理退款");
         }
 
         // 2. 原子作廢所有 UNUSED 電子票

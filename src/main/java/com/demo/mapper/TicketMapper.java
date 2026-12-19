@@ -15,6 +15,26 @@ public interface TicketMapper {
         @Param("ticketCode") String ticketCode
     );
 
+    Long insertTicketReturningId(
+        @Param("orderId") Long orderId,
+        @Param("userId") Long userId,
+        @Param("tierId") Long tierId,
+        @Param("ticketCode") String ticketCode
+    );
+
+    Ticket findByIdForUpdate(@Param("id") Long id);
+
+    int markTransferred(@Param("id") Long id);
+
+    int insertTransferRecord(
+        @Param("sourceTicketId") Long sourceTicketId,
+        @Param("newTicketId") Long newTicketId,
+        @Param("fromUserId") Long fromUserId,
+        @Param("toUserId") Long toUserId,
+        @Param("recipientIdentifier") String recipientIdentifier,
+        @Param("note") String note
+    );
+
     List<Ticket> findByOrderId(@Param("orderId") Long orderId);
 
     List<Ticket> findByOrderIdForUpdate(@Param("orderId") Long orderId);

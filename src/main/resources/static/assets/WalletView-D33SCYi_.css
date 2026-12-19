@@ -1,0 +1,1 @@
+@media print{body *{visibility:hidden}#printable-ticket-pass,#printable-ticket-pass *{visibility:visible}#printable-ticket-pass{position:fixed;left:50%;top:40px;transform:translate(-50%);width:420px;box-shadow:none!important}}
